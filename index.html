@@ -100,8 +100,9 @@
     async get(){if(c==='usuarios'){const r=await sb.from('usuarios').select('*').eq('user_id',id).maybeSingle();if(r.error)throw erroDb(r.error);return {exists:!!r.data,id,data:()=>r.data?uApp(r.data):undefined}}
       const r=await sb.from('docs').select('data,deleted').eq('col',c).eq('id',id).maybeSingle();if(r.error)throw erroDb(r.error);const ok=!!r.data&&!r.data.deleted;return {exists:ok,id,data:()=>ok?r.data.data:undefined}},
     async delete(){mapas[c]=mapas[c]||new Map();const antes=mapas[c].get(id);mapas[c].delete(id);avisa(c);
-      const r=c==='usuarios'?await sb.from('usuarios').update({papel:null,bloqueado:true}).eq('user_id',id):await sb.from('docs').update({deleted:true}).eq('col',c).eq('id',id);
-      if(r.error){if(antes!==undefined){mapas[c].set(id,antes);avisa(c)}throw erroDb(r.error)}},
+      const r=c==='usuarios'?await sb.from('usuarios').update({papel:null,bloqueado:true}).eq('user_id',id):await sb.from('docs').update({deleted:true}).eq('col',c).eq('id',id).select('id');
+      const recusou=!r.error&&c!=='usuarios'&&antes!==undefined&&(!r.data||!r.data.length);
+      if(r.error||recusou){if(antes!==undefined){mapas[c].set(id,antes);avisa(c)}throw erroDb(r.error||{code:'42501',message:'O servidor não aceitou a exclusão (sem permissão para este registro).'})}},
     async acquire(){return {acquired:true}},async release(){return true}}}
   const DB={
     collection(c){return {doc:id=>docRef(c,String(id)),
