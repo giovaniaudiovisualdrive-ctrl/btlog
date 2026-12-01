@@ -20,7 +20,14 @@
    Oferece ao sistema a mesma interface que ele já usa (banco, usuário), sem mudar as telas. */
 (function(){
   'use strict';
-  const CFG=window.BTLOG_CFG;const sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce'}});
+  const CFG=window.BTLOG_CFG;
+  /* link vindo do e-mail (recuperar senha / confirmar cadastro): lê e limpa o endereço antes de tudo */
+  let LINK=null,modo='entrar';(function(){const h=new URLSearchParams((location.hash||'').replace(/^#/,''));const q=new URLSearchParams(location.search||'');
+    if(h.get('access_token')&&h.get('refresh_token'))LINK={at:h.get('access_token'),rt:h.get('refresh_token'),tipo:h.get('type')||''};
+    else if(h.get('error')||h.get('error_code')||q.get('error')||q.get('error_code'))LINK={erro:h.get('error_code')||q.get('error_code')||h.get('error')||q.get('error')};
+    else if(q.get('code'))LINK={erro:'link_antigo'};
+    if(LINK){try{history.replaceState(null,'',location.pathname)}catch(e){}if(LINK.tipo==='recovery')modo='nova'}})();
+  const sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'implicit'}});
   window.BTLOG_PROPRIO=true;
   let sessao=null,eu=null,liberaAuth;const autenticado=new Promise(r=>liberaAuth=r);
   const $=(s,r)=>(r||document).querySelector(s);const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -28,10 +35,10 @@
   /* ---------- tela de login ---------- */
   const CSS='#btl{position:fixed;inset:0;z-index:99999;background:#101114;color:#f2f2f2;display:flex;align-items:center;justify-content:center;padding:16px;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}#btl.fundo{background-size:cover;background-position:center}#btl.fundo::before{content:"";position:absolute;inset:0;background:rgba(8,9,12,.55)}#btl .cx{position:relative;width:100%;max-width:380px;background:#1a1c21;border:1px solid #2c2f37;border-radius:14px;padding:26px}#btl .lg{display:block;max-width:220px;max-height:90px;margin:0 0 12px}#btl h1{margin:0 0 2px;font-size:26px;letter-spacing:.5px}#btl p{margin:0 0 16px;color:#a9adb8}#btl label{display:block;font-size:13px;color:#c9ccd4;margin:12px 0 4px}#btl input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:9px;border:1px solid #3a3e48;background:#101114;color:#fff;font-size:16px}#btl input:focus{outline:2px solid #e5484d;border-color:#e5484d}#btl button{font:inherit;cursor:pointer}#btl .pri{width:100%;margin-top:18px;padding:12px;border:0;border-radius:9px;background:#e5484d;color:#fff;font-weight:600;font-size:16px}#btl .pri:disabled{opacity:.6}#btl .lk{background:none;border:0;color:#a9adb8;padding:8px 0;text-decoration:underline}#btl .ln{display:flex;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}#btl .msg{margin-top:12px;padding:10px 12px;border-radius:9px;font-size:14px;display:none}#btl .msg.e{display:block;background:#3b1618;color:#ffb3b5}#btl .msg.o{display:block;background:#12301f;color:#a6e9c0}#btsair{position:fixed;right:10px;bottom:10px;z-index:9000;font:12px system-ui,sans-serif;padding:6px 10px;border-radius:8px;border:1px solid rgba(128,128,128,.5);background:rgba(20,20,24,.85);color:#ddd;cursor:pointer;opacity:.7}#btsair:hover{opacity:1}';
   const st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
-  let modo='entrar';const IMG={logo:'',fundo:''};
+  const IMG={logo:'',fundo:''};
   const testa=(k,arq)=>{const i=new Image();i.onload=()=>{IMG[k]=arq;const o=$('#btl');if(!o)return;if(k==='fundo'){o.classList.add('fundo');o.style.backgroundImage='url('+arq+')'}else if(!o.querySelector('.lg')){const g=document.createElement('img');g.className='lg';g.alt='';g.src=arq;const c=o.querySelector('.cx');if(c)c.insertBefore(g,c.firstChild)}};i.src=arq};
   testa('logo','login-logo.png');testa('fundo','login-fundo.jpg');
-  function tela(){let o=$('#btl');if(!o){o=document.createElement('div');o.id='btl';document.body.appendChild(o)}
+  function tela(aviso){let o=$('#btl');if(!o){o=document.createElement('div');o.id='btl';document.body.appendChild(o)}
     const T={entrar:['Entrar','Acesse com o seu e-mail e a sua senha.'],criar:['Criar conta','Depois de criar, o administrador libera o seu perfil.'],esqueci:['Recuperar senha','Enviaremos um link para o seu e-mail.'],nova:['Nova senha','Defina a nova senha de acesso.']}[modo];
     if(IMG.fundo){o.classList.add('fundo');o.style.backgroundImage='url('+IMG.fundo+')'}
     o.innerHTML='<form class="cx" id="btf" novalidate>'+(IMG.logo?'<img class="lg" alt="" src="'+IMG.logo+'">':'')+'<h1>'+esc(CFG.nome||'BTLOG')+'</h1><p>'+T[1]+'</p>'
@@ -50,7 +57,7 @@
         else if(modo==='esqueci'){const r=await sb.auth.resetPasswordForEmail(email,{redirectTo:volta});if(r.error)throw r.error;msg('Se este e-mail tiver cadastro, o link de recuperação foi enviado.',true)}
         else if(modo==='nova'){const r=await sb.auth.updateUser({password:senha});if(r.error)throw r.error;modo='entrar';entrou((await sb.auth.getSession()).data.session)}
       }catch(e){msg(erroPt(e))}b.disabled=false};
-    const f=o.querySelector('input');if(f)setTimeout(()=>f.focus(),50)}
+    if(aviso)msg(aviso);const f=o.querySelector('input');if(f)setTimeout(()=>f.focus(),50)}
   function fechaTela(){const o=$('#btl');if(o)o.remove()}
   async function entrou(s){if(!s||sessao)return;sessao=s;
     try{const r=await sb.from('usuarios').select('*').eq('user_id',s.user.id).maybeSingle();eu=r.data||null}catch(e){eu=null}
@@ -59,7 +66,12 @@
     if(/[?&]code=/.test(location.search))history.replaceState(null,'',location.pathname+location.hash);
     liberaAuth()}
   sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){modo='nova';tela();return}if(ev==='SIGNED_OUT'&&sessao){location.reload();return}if(s&&modo!=='nova')entrou(s)});
-  const inicia=async()=>{let s=null;try{s=(await sb.auth.getSession()).data.session}catch(e){}if(s)entrou(s);else if(!$('#btl'))tela()};
+  const inicia=async()=>{
+    if(LINK&&LINK.erro){modo='esqueci';tela('Este link expirou ou já foi usado. Peça um novo abaixo.');return}
+    if(LINK&&LINK.at){let ok=false;try{const r=await sb.auth.setSession({access_token:LINK.at,refresh_token:LINK.rt});ok=!r.error&&!!r.data.session}catch(e){}
+      if(!ok){modo='esqueci';tela('Este link expirou ou já foi usado. Peça um novo abaixo.');return}
+      if(modo==='nova'){tela();return}}
+    let s=null;try{s=(await sb.auth.getSession()).data.session}catch(e){}if(s)entrou(s);else if(!$('#btl'))tela()};
   if(document.body)inicia();else addEventListener('DOMContentLoaded',inicia);
   /* ---------- banco ---------- */
   const erroDb=e=>{const o=new Error(e&&e.message||'erro');o.code=(e&&(e.code==='42501'||/row-level security|permission denied/i.test(e.message||'')))?'invalid_argument':(e&&/fetch|network/i.test(e.message||''))?'unavailable':'unknown';return o};
