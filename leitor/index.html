@@ -81,6 +81,8 @@ a{color:#cfd3dc}
   <div class="card" id="espera" hidden><p style="margin:0" id="esperat">Carregando…</p></div>
 
   <main id="app" hidden>
+    <div class="modo" id="abas" role="group" aria-label="Área do app"><button type="button" data-a="ler" aria-pressed="true">Leitura</button><button type="button" data-a="chk" aria-pressed="false">Checagem de baia</button></div>
+    <section id="pler">
     <div class="modo" id="modos" role="group" aria-label="O que fazer com a leitura"></div>
     <div id="postobox" hidden><label class="f" for="posto">Posto de serviço</label><select class="i" id="posto"></select></div>
     <div id="qtdbox" hidden><label class="f" for="qtd">Quantidade (para item sem número de série)</label><input class="i" id="qtd" type="number" inputmode="numeric" min="1" value="1"></div>
@@ -90,6 +92,8 @@ a{color:#cfd3dc}
       <button class="btn" type="submit">OK</button>
     </form>
     <div id="res" aria-live="polite"></div>
+    </section>
+    <section id="pchk" hidden></section>
     <div class="card" id="histc" hidden><div class="row" style="justify-content:space-between"><b>Leituras desta sessão</b><span class="pill" id="histn">0</span></div><ul class="hist" id="hist"></ul></div>
     <p class="small mut" style="text-align:center;margin-top:14px"><span id="base"></span> · <button class="btn sm" id="batu" type="button">Atualizar dados</button> · <a href="../">Sistema completo</a></p>
   </main>
@@ -104,14 +108,14 @@ a{color:#cfd3dc}
 (function(){'use strict';
 const URL_SB='https://stsqoukejyeodtydxycg.supabase.co',KEY_SB='sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m';
 const sb=window.supabase.createClient(URL_SB,KEY_SB,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'implicit'}});
-const $=s=>document.querySelector(s);
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],clone=o=>JSON.parse(JSON.stringify(o));
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
 const n0=v=>{const n=Number(String(v==null?'':v).replace(',','.'));return isFinite(n)?n:0};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const quando=t=>t?new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
 const guarda={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-const S={produtos:new Map(),unidades:new Map(),armazens:new Map(),locais:new Map(),perfis:new Map()};
+const S={produtos:new Map(),unidades:new Map(),armazens:new Map(),locais:new Map(),perfis:new Map(),eventos:new Map()};
 const EU={id:'',nome:'',papel:'',armazemId:'',mov:false};
 let modo='cons',carregadoEm=0,ocupado=false;
 const MODOS={cons:['Consultar',''],conf:['Confirmar que está aqui','Confirmação de local'],ent:['Entrada (chegou aqui)','Entrada no posto'],sai:['Saída (saiu daqui)','Saída do posto']};
@@ -127,7 +131,7 @@ $('#bsair').onclick=async()=>{try{await sb.auth.signOut()}catch(e){}location.rel
 async function lerCol(c){const m=new Map();for(let de=0;;de+=1000){const r=await sb.from('docs').select('id,data').eq('col',c).eq('deleted',false).order('id').range(de,de+999);if(r.error)throw r.error;(r.data||[]).forEach(x=>m.set(x.id,Object.assign({},x.data||{},{id:x.id})));if(!r.data||r.data.length<1000)break}return m}
 async function lerDoc(c,id){const r=await sb.from('docs').select('data,deleted').eq('col',c).eq('id',id).maybeSingle();if(r.error)throw r.error;return r.data&&!r.data.deleted?Object.assign({},r.data.data||{},{id}):null}
 async function gravar(c,o){const d=Object.assign({},o,{upd:Date.now()});const r=await sb.from('docs').upsert({col:c,id:d.id,data:d,deleted:false},{onConflict:'col,id'});if(r.error)throw r.error;if(S[c]){S[c].set(d.id,d);if(c==='unidades'||c==='produtos')indexar()}return d}
-async function carregar(){const [p,u,a,l,pf]=await Promise.all(['produtos','unidades','armazens','locais','perfis'].map(lerCol));S.produtos=p;S.unidades=u;S.armazens=a;S.locais=l;S.perfis=pf;carregadoEm=Date.now();indexar()}
+async function carregar(){const [p,u,a,l,pf,ev]=await Promise.all(['produtos','unidades','armazens','locais','perfis','eventos'].map(lerCol));S.eventos=ev;S.produtos=p;S.unidades=u;S.armazens=a;S.locais=l;S.perfis=pf;carregadoEm=Date.now();indexar()}
 let IDX=new Map();
 function indexar(){IDX=new Map();const poe=(k,v)=>{k=norm(k);if(k&&!IDX.has(k))IDX.set(k,v)};
   S.unidades.forEach(u=>{if(u.arquivado)return;poe(u.codigo,{u});poe(u.serie,{u})});
@@ -158,9 +162,9 @@ function montar(){const temPosto=S.armazens.size>0;const lista=EU.mov&&temPosto?
   $('#base').textContent=S.produtos.size+' equipamentos · '+S.unidades.size+' números de série · '+quando(carregadoEm)}
 $('#posto').onchange=()=>guarda.set('btl-posto',$('#posto').value);
 $('#batu').onclick=async()=>{const b=$('#batu');b.disabled=true;b.textContent='Atualizando…';try{await carregar();montar()}catch(e){mostra('bad','<b class="t">Não atualizou</b>'+esc(erroPt(e)))}b.disabled=false;b.textContent='Atualizar dados'};
-function foco(){if($('#cam').hidden&&matchMedia('(pointer:fine)').matches)$('#cod').focus()}
+function foco(){if($('#pler').hidden)return;if($('#cam').hidden&&matchMedia('(pointer:fine)').matches)$('#cod').focus()}
 function mostra(tipo,html){const h='<div class="msg '+tipo+'">'+html+'</div>';$('#res').innerHTML=h;if(!$('#cam').hidden)$('#camr').innerHTML=h}
-const HIST=[];function registra(tipo,txt){HIST.unshift({tipo,txt,ts:Date.now()});if(HIST.length>60)HIST.pop();$('#histc').hidden=false;$('#histn').textContent=HIST.length;
+const HIST=[];function registra(tipo,txt){HIST.unshift({tipo,txt,ts:Date.now()});if(HIST.length>60)HIST.pop();$('#histc').hidden=$('#pler').hidden;$('#histn').textContent=HIST.length;
   $('#hist').innerHTML=HIST.map(h=>'<li><span class="dot '+h.tipo+'"></span><span>'+esc(h.txt)+'<br><span class="mut small">'+new Date(h.ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</span></span></li>').join('')}
 let actx=null;function sinal(ok){try{if(navigator.vibrate)navigator.vibrate(ok?70:[90,70,90])}catch(e){}
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=ok?1250:280;g.gain.value=.12;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+(ok?.09:.28))}catch(e){}}
@@ -187,6 +191,31 @@ async function ler(code){code=String(code||'').trim();if(!code||ocupado)return;o
   catch(e){sinal(false);const m=String(e&&e.message||'');mostra('bad','<b class="t">Não gravou</b>'+esc(/row-level security|permission denied/i.test(m)?'Seu perfil não tem permissão para registrar movimentação.':erroPt(e)));registra('bad',code+' · não gravou')}
   finally{ocupado=false}}
 $('#fdig').onsubmit=ev=>{ev.preventDefault();const v=$('#cod').value;$('#cod').value='';ler(v).then(foco)};
+
+
+/* ---------- checagem de baia ---------- */
+let CK={ev:'',busca:''};
+const setorDe=it=>String(it.setor||(it.adicional?'ADICIONAIS':'OUTROS')).toUpperCase();
+const chkKey=it=>(it.pid||('d:'+norm(it.desc)))+'|'+setorDe(it);
+const itensDe=e=>(e.itens||[]).filter(it=>String(it.desc||'').trim());
+$$('#abas button').forEach(b=>b.onclick=()=>{const a=b.dataset.a;$$('#abas button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('#pler').hidden=a!=='ler';$('#pchk').hidden=a!=='chk';$('#histc').hidden=a!=='ler'||!HIST.length;if(a==='chk')chkDesenha();else foco()});
+function chkDesenha(){const box=$('#pchk'),e=S.eventos.get(CK.ev);if(!e)return chkLista();
+  const lin=itensDe(e),c=e.chk||{},m=c.itens||{},feitos=lin.filter(it=>(m[chkKey(it)]||{}).ok).length,secs=[...new Set(lin.map(setorDe))];
+  box.innerHTML='<div class="card"><button class="btn sm" id="ckv" type="button">← Outras OS</button><b class="t" style="display:block;font-size:19px;margin-top:8px;overflow-wrap:anywhere">'+esc(e.nome||'')+'</b><span class="small mut">OS '+esc(e.numero||'—')+' · Baia '+esc(e.baia||'—')+' · '+feitos+' de '+lin.length+' itens checados</span>'+(c.ts?'<div class="msg ok" style="margin-bottom:0">Concluída por '+esc(c.por||'')+' em '+esc(quando(c.ts))+'</div>':'')+'</div>'
+   +secs.map(sec=>{const l=lin.filter(it=>setorDe(it)===sec);return '<div class="card"><b>'+esc(sec)+'</b> <span class="pill">'+l.filter(it=>(m[chkKey(it)]||{}).ok).length+' de '+l.length+'</span>'+l.map(it=>{const key=chkKey(it),k=m[key]||{};return '<div style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:10px 0;border-top:1px solid var(--line);margin-top:8px"><label style="display:flex;align-items:center;justify-content:center;min-width:46px;min-height:46px"><input type="checkbox" data-ck="'+esc(key)+'"'+(k.ok?' checked':'')+(c.ts?' disabled':'')+' style="width:28px;height:28px;margin:0;accent-color:#e5484d" aria-label="Conferido: '+esc(it.desc)+'"></label><div><b>'+esc(it.qtd)+' × '+esc(it.desc)+'</b>'+(it.obs?'<div class="small mut">OS: '+esc(it.obs)+'</div>':'')+'<input class="i" data-co="'+esc(key)+'" value="'+esc(k.obs||'')+'" placeholder="Observação da checagem"'+(c.ts?' disabled':'')+' style="margin-top:6px" aria-label="Observação: '+esc(it.desc)+'"></div></div>'}).join('')+'</div>'}).join('')
+   +'<div class="card"><label class="f" for="ckob" style="margin-top:0">Observações gerais</label><textarea class="i" id="ckob" rows="2"'+(c.ts?' disabled':'')+'>'+esc(c.obs||'')+'</textarea><button class="btn pri big" id="ckok" style="margin-top:12px">'+(c.ts?'Reabrir checagem':'Concluir checagem')+'</button><p class="small mut" style="margin:10px 0 0;text-align:center"><a href="../#chk-'+esc(e.id)+'">Abrir a guia para imprimir (sistema completo)</a></p></div><div id="ckmsg" aria-live="polite"></div>';
+  const msg=(t,x)=>{$('#ckmsg').innerHTML='<div class="msg '+t+'">'+esc(x)+'</div>'};
+  const salva=async(fn,redesenha)=>{try{const x=await lerDoc('eventos',e.id)||clone(e);x.chk=x.chk||{};x.chk.itens=x.chk.itens||{};fn(x.chk);await gravar('eventos',x);if(redesenha)chkDesenha();else $('#ckmsg').innerHTML='';return true}catch(er){const mm=String(er&&er.message||'');msg('bad',/row-level security|permission denied/i.test(mm)?'Seu perfil não tem permissão para fazer a checagem de baia.':erroPt(er));return false}};
+  $('#ckv').onclick=()=>{CK.ev='';chkDesenha()};
+  $$('#pchk [data-ck]').forEach(b=>b.onchange=async()=>{const ok=await salva(k=>{const o=k.itens[b.dataset.ck]||{};o.ok=b.checked;o.por=b.checked?EU.nome:'';o.ts=Date.now();k.itens[b.dataset.ck]=o},true);if(!ok)b.checked=!b.checked});
+  $$('#pchk [data-co]').forEach(b=>b.onchange=()=>salva(k=>{const o=k.itens[b.dataset.co]||{};o.obs=b.value.trim();k.itens[b.dataset.co]=o}));
+  $('#ckob').onchange=()=>salva(k=>{k.obs=$('#ckob').value.trim()});
+  $('#ckok').onclick=async()=>{const b=$('#ckok');if(c.ts)return salva(k=>{delete k.ts;delete k.por},true);const falta=lin.length-feitos;if(falta&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Concluir mesmo assim';msg('warn',(falta===1?'Falta 1 item':'Faltam '+falta+' itens')+' sem marcar. Toque de novo para concluir assim mesmo.');return}salva(k=>{k.ts=Date.now();k.por=EU.nome},true)}}
+function chkLista(){const q=norm(CK.busca),dataDe=e=>String(e.cargaInicio||e.montagem||e.eventoInicio||'');
+  const l=[...S.eventos.values()].filter(e=>!e.arquivado&&itensDe(e).length&&!/cancel/i.test(e.status||'')).filter(e=>!q||norm(e.nome).includes(q)||norm(e.numero).includes(q)||norm(e.cliente).includes(q)).sort((a,b)=>(n0(!!(b.chk&&b.chk.ts))-n0(!!(a.chk&&a.chk.ts)))*-1||dataDe(b).localeCompare(dataDe(a))).slice(0,40);
+  $('#pchk').innerHTML='<input class="i" id="ckq" placeholder="Buscar por OS, evento ou cliente" value="'+esc(CK.busca)+'" aria-label="Buscar OS" enterkeyhint="search"><div id="ckl">'+(l.length?l.map(e=>{const lin=itensDe(e),m=(e.chk||{}).itens||{},f=lin.filter(it=>(m[chkKey(it)]||{}).ok).length,fim=e.chk&&e.chk.ts;return '<button type="button" class="card" data-ev="'+esc(e.id)+'" style="display:block;width:100%;text-align:left;color:inherit"><b style="overflow-wrap:anywhere">'+esc(e.nome||'')+'</b><br><span class="small mut">OS '+esc(e.numero||'—')+' · Baia '+esc(e.baia||'—')+'</span> <span class="pill"'+(fim?' style="color:#a6e9c0;border-color:#1f5a3a"':'')+'>'+(fim?'Concluída':f+' de '+lin.length)+'</span></button>'}).join(''):'<div class="card mut">'+(S.eventos.size?'Nenhuma OS com itens encontrada.':'Ainda não há OS com itens. Lance a OS no sistema completo.')+'</div>')+'</div>';
+  $('#ckq').oninput=()=>{CK.busca=$('#ckq').value;clearTimeout(chkLista.t);chkLista.t=setTimeout(()=>{chkLista();const i=$('#ckq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},350)};
+  $$('#ckl [data-ev]').forEach(b=>b.onclick=()=>{CK.ev=b.dataset.ev;chkDesenha();window.scrollTo(0,0)})}
 
 /* ---------- câmera ---------- */
 let leitorCam=null,ultimo='',ultimoTs=0,luz=false;
