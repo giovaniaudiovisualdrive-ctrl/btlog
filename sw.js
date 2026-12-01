@@ -1,7 +1,7 @@
 // BTLOG — funcionamento offline.
 // Guarda o aplicativo e as bibliotecas no aparelho. Os DADOS ficam no banco local
 // e não são guardados aqui: sem internet o sistema abre, mas não carrega dados.
-const VERSAO = 'btlog-v3';
+const VERSAO = 'btlog-v4';
 const BASE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -14,6 +14,8 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // vídeo da tela de login: direto da rede, sem guardar
+  if (req.headers.has('range') || /\.mp4$/.test(url.pathname)) return;
   // banco de dados e login: sempre direto, nunca em cache
   if (/supabase\.co$/.test(url.hostname) || url.pathname.includes('/auth/') || url.pathname.includes('/rest/')) return;
   // telas do próprio app: tenta a rede (pega atualização) e cai para o que está guardado
