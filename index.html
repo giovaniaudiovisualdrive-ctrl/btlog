@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.json?v=2">
+<script src="atualiza.js" defer></script>
 <meta name="theme-color" content="#121214">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2836,7 +2837,7 @@ async function lerCodigo(code){
     if(r.u&&(S.leituras.some(l=>l.tipo===T&&l.eventoId===e.id&&l.uid===r.u.id)||(DB&&await DB.doc('leituras/'+fixo).get().then(s=>s.exists).catch(()=>false)))){show('warn',`S/N ${esc(r.u.serie)} já foi lido ${T==='sep'?'na saída':'no retorno'} deste evento (talvez em outro aparelho).`);log('warn','repetido');return}
     if(r.u&&T==='sep'&&r.u.status!=='Disponível')show('warn',`Atenção: S/N ${esc(r.u.serie)} está como ${esc(r.u.status)}.`);
     const d=await put('leituras',{id:fixo||undefined,tipo:T,eventoId:e.id,pid:r.p.id,uid:r.u?r.u.id:'',qtd:r.u?1:SC.qtd,codigo:code,por:ME.id||'',porNome:ME.nome||'',ts:Date.now()},{silent:true});
-    const n=lidoQtd(T,e.id,r.p.id),exc=n>n0(it.qtd);if(exc){show('exc',`<b style="font-size:18px">EXCEDENTE: ${n} de ${it.qtd}</b><div><b>${esc(r.p.nome)}</b>${r.u?' · S/N '+esc(r.u.serie):''}</div><div class="small">Passou ${n-n0(it.qtd)} da quantidade pedida na OS. Se foi engano, desfaça a leitura; se é para ir a mais, lance como adicional.</div>`);setTimeout(()=>falar('Excedente. Passou da quantidade pedida.'),500);log('exc',esc(r.p.nome)+` ${n}/${it.qtd} · EXCEDENTE`,d.id);return}show('ok',`<b>${esc(r.p.nome)}</b> — ${n} de ${it.qtd}${n>=it.qtd?' · completo':''}`);log('ok',esc(r.p.nome)+` ${n}/${it.qtd}`,d.id);return}
+    const n=lidoQtd(T,e.id,r.p.id),exc=n>n0(it.qtd);if(exc){show('exc',`<b style="font-size:18px">EXCEDENTE: ${n} de ${it.qtd}</b><div><b>${esc(r.p.nome)}</b>${r.u?' · S/N '+esc(r.u.serie):''}</div><div class="small">Passou ${n-n0(it.qtd)} da quantidade pedida na OS. Se foi engano, desfaça a leitura; se é para ir a mais, lance como adicional.</div>`);setTimeout(()=>falar('Atenção! Item com quantidade excedida.'),500);log('exc',esc(r.p.nome)+` ${n}/${it.qtd} · EXCEDENTE`,d.id);return}show('ok',`<b>${esc(r.p.nome)}</b> — ${n} de ${it.qtd}${n>=it.qtd?' · completo':''}`);log('ok',esc(r.p.nome)+` ${n}/${it.qtd}`,d.id);return}
   if(SC.modo==='inv'){const inv=get('inventarios',SC.inv);if(!inv){show('warn','Escolha a contagem primeiro.');return}if(inv.status==='Finalizado'){show('warn','Esta contagem já foi finalizada.');return}
     const fixo=r.u?`inv_${inv.id}_${r.u.id}`.slice(0,190):'';
     if(r.u&&(S.leituras.some(l=>l.tipo==='inv'&&l.invId===inv.id&&l.uid===r.u.id)||(DB&&await DB.doc('leituras/'+fixo).get().then(s=>s.exists).catch(()=>false)))){show('warn',`S/N ${esc(r.u.serie)} já foi contado (talvez em outro aparelho).`);log('warn','repetido');return}
