@@ -179,14 +179,15 @@ function ficha(p,u){const og=origemArm(u,p),linhas=[];const add=(k,v)=>{if(v!=='
 async function ler(code){code=String(code||'').trim();if(!code||ocupado)return;ocupado=true;
   try{const r=achar(code);
     if(!r||!r.p){sinal(false);mostra('bad','<b class="t">Código não cadastrado</b><span class="mono">'+esc(code)+'</span>');registra('bad',code+' · não encontrado');return}
-    if(modo==='cons'){sinal(true);mostra('ok','<b class="t">'+esc(r.p.nome)+'</b>'+ficha(r.p,r.u));registra('ok',r.p.nome+(r.u?' · S/N '+r.u.serie:''));return}
+    const st=r.u?String(r.u.status||''):'',bloq=/^(Avariado|Em manutenção|Quarentena)$/.test(st);
+    if(modo==='cons'){sinal(!bloq);mostra(bloq?'bad':'ok',(bloq?'<b class="t">'+esc(st==='Avariado'?'COM AVARIA':st.toUpperCase())+' — NÃO ENVIAR</b>':'')+'<b class="t">'+esc(r.p.nome)+'</b>'+ficha(r.p,r.u));registra(bloq?'bad':'ok',r.p.nome+(r.u?' · S/N '+r.u.serie:'')+(bloq?' · '+st:''));return}
     const A=postoAtual();if(!A){sinal(false);mostra('warn','<b class="t">Escolha o posto</b>Selecione o posto de serviço antes de ler.');return}
     const now=Date.now(),rot=MODOS[modo][1];let p=await lerDoc('produtos',r.p.id)||r.p,u=r.u?(await lerDoc('unidades',r.u.id)||r.u):null;const q=u?1:Math.max(1,Math.floor(n0($('#qtd').value))||1),og=origemArm(u,p);
     if(u){u=Object.assign({},u);if(modo==='sai'){u.transito={de:A,ts:now};u.postoId=''}else{u.postoId=A;delete u.transito}u.vistoEm=now;u.vistoPor=EU.nome;await gravar('unidades',u)}
     else{p=Object.assign({},p);p.postos=Object.assign({},p.postos||{});const c=Object.assign({qtd:0},p.postos[A]||{});c.qtd=modo==='conf'?q:modo==='ent'?n0(c.qtd)+q:Math.max(0,n0(c.qtd)-q);c.ts=now;c.por=EU.nome;p.postos[A]=c;await gravar('produtos',p)}
     await gravar('movimentos',{id:uid(),tipo:rot,produtoId:p.id,unidadeId:u?u.id:'',qtd:q,armazemId:A,motivo:nomeArm(A),ts:now,codigo:p.codigo||'',nome:p.nome||'',por:EU.id,porNome:EU.nome,via:'leitor'});
-    const fora=og&&og!==A&&modo!=='sai';sinal(true);
-    mostra(fora?'warn':'ok','<b class="t">'+esc(p.nome)+'</b><span class="small"><span class="mono">'+esc(p.codigo)+'</span>'+(u?' · S/N '+esc(u.serie):' · '+q+' un.')+' · '+esc(rot)+' em <b>'+esc(nomeArm(A))+'</b></span>'+(fora?'<div class="small" style="margin-top:6px"><b>A origem deste equipamento é '+esc(nomeArm(og))+'.</b> Ele entra na lista de volta à origem.</div>':''));
+    const fora=og&&og!==A&&modo!=='sai';sinal(!bloq);
+    mostra(bloq?'bad':fora?'warn':'ok',(bloq?'<b class="t">ATENÇÃO: '+esc(st==='Avariado'?'COM AVARIA':st.toUpperCase())+' — NÃO ENVIAR PARA EVENTO</b>':'')+'<b class="t">'+esc(p.nome)+'</b><span class="small"><span class="mono">'+esc(p.codigo)+'</span>'+(u?' · S/N '+esc(u.serie):' · '+q+' un.')+' · '+esc(rot)+' em <b>'+esc(nomeArm(A))+'</b></span>'+(fora?'<div class="small" style="margin-top:6px"><b>A origem deste equipamento é '+esc(nomeArm(og))+'.</b> Ele entra na lista de volta à origem.</div>':''));
     registra(fora?'warn':'ok',p.nome+(u?' · S/N '+u.serie:' · '+q+' un.')+' · '+rot);if(!u)$('#qtd').value=1}
   catch(e){sinal(false);const m=String(e&&e.message||'');mostra('bad','<b class="t">Não gravou</b>'+esc(/row-level security|permission denied/i.test(m)?'Seu perfil não tem permissão para registrar movimentação.':erroPt(e)));registra('bad',code+' · não gravou')}
   finally{ocupado=false}}
