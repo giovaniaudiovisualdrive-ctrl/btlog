@@ -83,6 +83,7 @@ a{color:#cfd3dc}
   <main id="app" hidden>
     <div class="modo" id="abas" role="group" aria-label="Área do app"><button type="button" data-a="ler" aria-pressed="true">Leitura</button><button type="button" data-a="chk" aria-pressed="false">Checagem de baia</button></div>
     <section id="pler">
+    <div class="msg ok" id="parb" hidden><b class="t" id="part">Pistola da tela</b><span class="small" id="pars"></span><div style="margin-top:8px"><button class="btn sm" id="parx" type="button">Desconectar da tela</button></div></div>
     <div class="modo" id="modos" role="group" aria-label="O que fazer com a leitura"></div>
     <div id="postobox" hidden><label class="f" for="posto">Posto de serviço</label><select class="i" id="posto"></select></div>
     <div id="qtdbox" hidden><label class="f" for="qtd">Quantidade (para item sem número de série)</label><input class="i" id="qtd" type="number" inputmode="numeric" min="1" value="1"></div>
@@ -176,7 +177,24 @@ function ficha(p,u){const og=origemArm(u,p),linhas=[];const add=(k,v)=>{if(v!=='
   else{add('Quantidade total',p.qtd);const ps=Object.entries(p.postos||{}).filter(([k,v])=>n0(v&&v.qtd)>0&&S.armazens.has(k)).map(([k,v])=>nomeArm(k)+': '+n0(v.qtd));add('Nos postos',ps.join(' · '));add('Local de guarda',nomeLocal(p.localId))}
   add('Origem',nomeArm(og));return '<dl>'+linhas.join('')+'</dl>'}
 
-async function ler(code){code=String(code||'').trim();if(!code||ocupado)return;ocupado=true;
+/* ---------- pistola remota: o celular lê e a tela do computador / baia recebe ---------- */
+const RM={cod:'',ch:null,tela:'',esp:new Map()};
+function rmTela(){$('#parb').hidden=!RM.cod;$('#part').textContent=RM.tela?'Pistola da tela: '+RM.tela:'Conectando à tela…';$('#pars').textContent=RM.tela?'Tudo o que você ler aqui entra naquela tela.':'Se não conectar em alguns segundos, confira a internet e leia o QR Code de novo.';['modos','postobox','qtdbox'].forEach(k=>{if(RM.cod)$('#'+k).hidden=true});if(!RM.cod)montar()}
+async function rmSair(avisa){const ch=RM.ch;RM.cod='';RM.ch=null;RM.tela='';RM.esp.clear();if(ch){try{if(avisa)ch.send({type:'broadcast',event:'tchau',payload:{}})}catch(e){}try{await sb.removeChannel(ch)}catch(e){}}rmTela()}
+async function rmParear(cod){await rmSair(true);RM.cod=cod;rmTela();mostra('ok','<b class="t">Conectando à tela…</b>');
+  const ch=sb.channel('par-'+cod,{config:{broadcast:{self:false,ack:false}}});RM.ch=ch;
+  ch.on('broadcast',{event:'ok'},({payload})=>{RM.tela=String((payload||{}).tela||'BTLOG').slice(0,40);rmTela();sinal(true);mostra('ok','<b class="t">Conectado: '+esc(RM.tela)+'</b>Agora é só ler os códigos. O resultado aparece aqui e na tela.')})
+    .on('broadcast',{event:'fim'},()=>{rmSair(false);mostra('warn','<b class="t">A tela encerrou a ligação</b>O celular voltou ao modo normal.')})
+    .on('broadcast',{event:'res'},({payload})=>{const r=payload||{},e=RM.esp.get(r.id);if(e){clearTimeout(e);RM.esp.delete(r.id)}const tipo=r.cls==='ok'?'ok':r.cls==='bad'?'bad':'warn';sinal(tipo==='ok');mostra(tipo,'<b class="t">'+esc(String(r.txt||'').slice(0,220)||'Lido')+'</b><span class="mono small">'+esc(r.code||'')+'</span>');registra(tipo,String(r.txt||r.code||'').slice(0,90))})
+    .subscribe(st=>{if(st==='SUBSCRIBED'&&RM.ch===ch){ch.send({type:'broadcast',event:'oi',payload:{nome:EU.nome}});setTimeout(()=>{if(RM.ch===ch&&!RM.tela)mostra('warn','<b class="t">A tela não respondeu</b>Confira se o QR Code ainda está aberto na tela e leia de novo.')},6000)}
+      else if((st==='CHANNEL_ERROR'||st==='TIMED_OUT')&&RM.ch===ch)mostra('bad','<b class="t">Sem ligação com a tela</b>Verifique a internet do celular.')})}
+function rmEnviar(code){const id=uid();RM.ch.send({type:'broadcast',event:'scan',payload:{id,code,nome:EU.nome}});mostra('ok','<b class="t">Enviado para a tela…</b><span class="mono small">'+esc(code)+'</span>');
+  RM.esp.set(id,setTimeout(()=>{RM.esp.delete(id);sinal(false);mostra('warn','<b class="t">A tela não confirmou</b><span class="mono small">'+esc(code)+'</span><div class="small">Olhe na tela se a leitura entrou. Se a tela foi fechada, desconecte e leia o QR Code de novo.</div>')},5000))}
+$('#parx').onclick=()=>rmSair(true).then(()=>mostra('ok','<b class="t">Desconectado da tela</b>'));
+async function ler(code){code=String(code||'').trim();if(!code||ocupado)return;
+  const par=/^BTLOG-PAR:([A-Z0-9]{6,20})$/.exec(code);if(par){return rmParear(par[1])}
+  if(RM.cod){if(RM.ch)rmEnviar(code);return}
+  ocupado=true;
   try{const r=achar(code);
     if(!r||!r.p){sinal(false);mostra('bad','<b class="t">Código não cadastrado</b><span class="mono">'+esc(code)+'</span>');registra('bad',code+' · não encontrado');return}
     const st=r.u?String(r.u.status||''):'',bloq=/^(Avariado|Em manutenção|Quarentena)$/.test(st);
