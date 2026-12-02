@@ -41,7 +41,7 @@ label.f{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .row{display:flex;gap:8px;align-items:center}
 .row .i{flex:1;min-width:0}
 .msg{border-radius:12px;padding:13px 14px;margin:10px 0;border:1px solid var(--line)}
-.msg.exc{background:#3b1a66;border-color:#a855f7;color:#fff}.dot.exc{background:#a855f7}.msg.ok{background:var(--okbg);border-color:#1f5a3a}.msg.warn{background:var(--warnbg);border-color:#6a5113}.msg.bad{background:var(--badbg);border-color:#6c2529}
+.msg.fora{background:#7c2d12;border-color:#fb923c;color:#fff}.dot.fora{background:#f97316}.msg.exc{background:#3b1a66;border-color:#a855f7;color:#fff}.dot.exc{background:#a855f7}.msg.ok{background:var(--okbg);border-color:#1f5a3a}.msg.warn{background:var(--warnbg);border-color:#6a5113}.msg.bad{background:var(--badbg);border-color:#6c2529}
 .msg b.t{font-size:18px;display:block;overflow-wrap:anywhere}
 .small{font-size:13px}.mut{color:var(--mut)}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0 0;font-size:14px}
@@ -188,7 +188,7 @@ async function rmParear(cod){await rmSair(true);RM.cod=cod;rmTela();mostra('ok',
   const ch=sb.channel('par-'+cod,{config:{broadcast:{self:false,ack:false}}});RM.ch=ch;
   ch.on('broadcast',{event:'ok'},({payload})=>{RM.tela=String((payload||{}).tela||'BTLOG').slice(0,40);rmTela();sinal(true);mostra('ok','<b class="t">Conectado: '+esc(RM.tela)+'</b>Agora é só ler os códigos. O resultado aparece aqui e na tela.')})
     .on('broadcast',{event:'fim'},()=>{rmSair(false);mostra('warn','<b class="t">A tela encerrou a ligação</b>O celular voltou ao modo normal.')})
-    .on('broadcast',{event:'res'},({payload})=>{const r=payload||{},e=RM.esp.get(r.id);if(e){clearTimeout(e);RM.esp.delete(r.id)}const tipo=r.cls==='ok'?'ok':r.cls==='bad'?'bad':r.cls==='exc'?'exc':'warn';sinal(tipo==='ok',tipo==='exc');mostra(tipo,'<b class="t">'+esc(String(r.txt||'').slice(0,220)||'Lido')+'</b><span class="mono small">'+esc(r.code||'')+'</span>');registra(tipo,String(r.txt||r.code||'').slice(0,90))})
+    .on('broadcast',{event:'res'},({payload})=>{const r=payload||{},e=RM.esp.get(r.id);if(e){clearTimeout(e);RM.esp.delete(r.id)}const tipo=r.cls==='ok'?'ok':r.cls==='bad'?'bad':r.cls==='exc'?'exc':r.cls==='fora'?'fora':'warn';sinal(tipo==='ok',tipo==='exc');mostra(tipo,'<b class="t">'+esc(String(r.txt||'').slice(0,220)||'Lido')+'</b><span class="mono small">'+esc(r.code||'')+'</span>');registra(tipo,String(r.txt||r.code||'').slice(0,90))})
     .subscribe(st=>{if(st==='SUBSCRIBED'&&RM.ch===ch){ch.send({type:'broadcast',event:'oi',payload:{nome:EU.nome}});setTimeout(()=>{if(RM.ch===ch&&!RM.tela)mostra('warn','<b class="t">A tela não respondeu</b>Confira se o QR Code ainda está aberto na tela e leia de novo.')},6000)}
       else if((st==='CHANNEL_ERROR'||st==='TIMED_OUT')&&RM.ch===ch)mostra('bad','<b class="t">Sem ligação com a tela</b>Verifique a internet do celular.')})}
 function rmEnviar(code){const id=uid();RM.ch.send({type:'broadcast',event:'scan',payload:{id,code,nome:EU.nome}});mostra('ok','<b class="t">Enviado para a tela…</b><span class="mono small">'+esc(code)+'</span>');
