@@ -82,9 +82,10 @@ a{color:#cfd3dc}
   <div class="card" id="espera" hidden><p style="margin:0" id="esperat">Carregando…</p></div>
 
   <main id="app" hidden>
-    <div class="modo" id="abas" role="group" aria-label="Área do app"><button type="button" data-a="ler" aria-pressed="true">Leitura</button><button type="button" data-a="chk" aria-pressed="false">Checagem de baia</button></div>
+    <div class="modo" id="abas" role="group" aria-label="Área do app"><button type="button" data-a="ler" aria-pressed="true">Leitura</button><button type="button" data-a="chk" aria-pressed="false">Checagem de baia</button><button type="button" data-a="man" aria-pressed="false" style="grid-column:1/-1">Manutenção: relatar defeito</button></div>
     <section id="pler">
     <div class="msg ok" id="parb" hidden><b class="t" id="part">Pistola da tela</b><span class="small" id="pars"></span><div style="margin-top:8px"><button class="btn sm" id="parx" type="button">Desconectar da tela</button></div></div>
+    <div class="msg warn" id="manh" hidden><b class="t">Relatar defeito</b><span class="small">Leia o equipamento com problema, diga o que aconteceu e envie. Ele fica marcado com avaria e o sistema avisa na hora do retorno.</span></div>
     <div class="modo" id="modos" role="group" aria-label="O que fazer com a leitura"></div>
     <div id="postobox" hidden><label class="f" for="posto">Posto de serviço</label><select class="i" id="posto"></select></div>
     <div id="qtdbox" hidden><label class="f" for="qtd">Quantidade (para item sem número de série)</label><input class="i" id="qtd" type="number" inputmode="numeric" min="1" value="1"></div>
@@ -155,7 +156,8 @@ async function entrar(s){if(!s)return tela('login');tela('espera','Carregando o 
 
 /* ---------- tela ---------- */
 function postoAtual(){if(EU.armazemId&&EU.papel!=='admin')return EU.armazemId;const v=$('#posto').value;return S.armazens.has(v)?v:''}
-function montar(){const temPosto=S.armazens.size>0;const lista=EU.mov&&temPosto?['cons','conf','ent','sai']:['cons'];if(!lista.includes(modo))modo='cons';
+let ABA='ler';
+function montar(){const temPosto=S.armazens.size>0;const lista=ABA==='man'?['cons']:EU.mov&&temPosto?['cons','conf','ent','sai']:['cons'];if(!lista.includes(modo))modo='cons';
   $('#modos').innerHTML=lista.map(k=>'<button type="button" data-m="'+k+'" aria-pressed="'+(k===modo)+'">'+esc(MODOS[k][0])+'</button>').join('');$('#modos').hidden=lista.length<2;
   $('#modos').querySelectorAll('button').forEach(b=>b.onclick=()=>{modo=b.dataset.m;montar();foco()});
   const sel=$('#posto'),trava=EU.armazemId&&EU.papel!=='admin',salvo=trava?EU.armazemId:(sel.value||guarda.get('btl-posto')||EU.armazemId||'');
@@ -194,6 +196,7 @@ function rmEnviar(code){const id=uid();RM.ch.send({type:'broadcast',event:'scan'
 $('#parx').onclick=()=>rmSair(true).then(()=>mostra('ok','<b class="t">Desconectado da tela</b>'));
 async function ler(code){code=String(code||'').trim();if(!code||ocupado)return;
   const par=/^BTLOG-PAR:([A-Z0-9]{6,20})$/.exec(code);if(par){return rmParear(par[1])}
+  if(ABA==='man')return manLer(code);
   if(RM.cod){if(RM.ch)rmEnviar(code);return}
   ocupado=true;
   try{const r=achar(code);
@@ -213,12 +216,38 @@ async function ler(code){code=String(code||'').trim();if(!code||ocupado)return;
 $('#fdig').onsubmit=ev=>{ev.preventDefault();const v=$('#cod').value;$('#cod').value='';ler(v).then(foco)};
 
 
+
+/* ---------- manutenção: relatar defeito de equipamento que está no evento ---------- */
+const DEFEITOS=['Não liga','Sem sinal / sem imagem / sem som','Falha intermitente / ruído','Dano físico (queda, amassado, quebrado)','Cabo ou conector com defeito','Peça ou acessório faltando','Outro'];
+async function manEvento(u,p){try{let q=sb.from('docs').select('id,data').eq('col','leituras').eq('deleted',false);q=u?q.eq('data->>uid',u.id):q.eq('data->>pid',p.id);const r=await q.eq('data->>tipo','sep').limit(200);if(r.error||!r.data)return '';const l=r.data.map(x=>x.data||{}).filter(d=>d.tipo==='sep'&&(u?d.uid===u.id:d.pid===p.id)).sort((a,b)=>n0(b.ts)-n0(a.ts))[0];return l&&S.eventos.has(l.eventoId)?l.eventoId:''}catch(e){return ''}}
+async function manLer(code){const r=achar(code);if(!r||!r.p){sinal(false);mostra('bad','<b class="t">Código não cadastrado</b><span class="mono">'+esc(code)+'</span>');return}
+  const p=r.p,u=r.u,ja=u&&/^(Avariado|Em manutenção)$/.test(u.status||'');sinal(true);
+  const evs=[...S.eventos.values()].filter(e=>!e.arquivado&&e.nome&&!/cancel/i.test(e.status||'')).sort((a,b)=>String(b.cargaInicio||'').localeCompare(String(a.cargaInicio||''))).slice(0,60);
+  $('#res').innerHTML='<div class="card" style="border-color:#6a5113"><b class="t" style="font-size:18px;display:block;overflow-wrap:anywhere">'+esc(p.nome)+'</b><span class="small mut"><span class="mono">'+esc(p.codigo||'')+'</span>'+(u?' · S/N '+esc(u.serie):' · sem número de série')+(u&&u.status?' · '+esc(u.status):'')+'</span>'
+   +(ja?'<div class="msg warn">Este equipamento já está marcado como '+esc(u.status)+'. Enviar de novo só acrescenta um novo registro do problema.</div>':'')
+   +'<label class="f" for="md">O que aconteceu</label><select class="i" id="md">'+DEFEITOS.map(d=>'<option>'+esc(d)+'</option>').join('')+'</select>'
+   +'<label class="f" for="mo">Descreva o problema</label><textarea class="i" id="mo" rows="3" placeholder="Ex.: canal 3 sem sinal desde a passagem de som"></textarea>'
+   +(u?'':'<label class="f" for="mq">Quantas unidades com problema</label><input class="i" id="mq" type="number" inputmode="numeric" min="1" value="1">')
+   +'<label class="f" for="me">Evento onde está</label><select class="i" id="me"><option value="">— procurando… —</option></select>'
+   +'<button class="btn pri big" id="mok" style="margin-top:14px">Enviar para manutenção</button><button class="btn" id="mcx" type="button" style="width:100%;margin-top:8px">Cancelar</button></div>';
+  const sel=$('#me');manEvento(u,p).then(ev=>{if(!sel.isConnected)return;sel.innerHTML='<option value="">— sem evento / no depósito —</option>'+evs.map(e=>'<option value="'+esc(e.id)+'"'+(e.id===ev?' selected':'')+'>'+esc(e.nome)+(e.numero?' · OS '+esc(e.numero):'')+'</option>').join('')});
+  $('#mcx').onclick=()=>{$('#res').innerHTML=''};
+  $('#mok').onclick=async()=>{const b=$('#mok'),obs=$('#mo').value.trim(),def=$('#md').value;if(def==='Outro'&&!obs){$('#mo').focus();return mostraAbaixo('Descreva o problema.')}
+    b.disabled=true;b.textContent='Enviando…';try{const q=u?1:Math.max(1,Math.floor(n0($('#mq').value))||1),ev=S.eventos.get(sel.value),now=Date.now(),motivo=def+(obs?' — '+obs:'');
+      const pp=Object.assign({},await lerDoc('produtos',p.id)||p);pp.qtdAvaria=n0(pp.qtdAvaria)+(ja?0:q);
+      if(u){const uu=Object.assign({},await lerDoc('unidades',u.id)||u);if(uu.status!=='Em manutenção')uu.status='Avariado';uu.defeito={motivo,ts:now,por:EU.nome,eventoId:ev?ev.id:''};await gravar('unidades',uu)}
+      await gravar('produtos',pp);
+      await gravar('movimentos',{id:uid(),tipo:'Quebra / avaria',produtoId:p.id,unidadeId:u?u.id:'',qtd:q,motivo,eventoId:ev?ev.id:'',eventoNome:ev?ev.nome:'',ts:now,codigo:p.codigo||'',nome:p.nome||'',serie:u?u.serie:'',por:EU.id,porNome:EU.nome,via:'leitor'});
+      sinal(true);mostra('ok','<b class="t">Defeito registrado</b><b>'+esc(p.nome)+'</b>'+(u?' · S/N '+esc(u.serie):' · '+q+' un.')+'<div class="small">'+esc(motivo)+(ev?' · '+esc(ev.nome):'')+'</div><div class="small" style="margin-top:6px">Ficou marcado com avaria. No retorno do evento o sistema avisa para separar para manutenção, e ele não sai de novo até ser liberado.</div>');registra('warn',p.nome+(u?' · S/N '+u.serie:'')+' · defeito: '+def)}
+    catch(e){b.disabled=false;b.textContent='Enviar para manutenção';const m=String(e&&e.message||'');mostraAbaixo(/row-level security|permission denied/i.test(m)?'Seu perfil não tem permissão para registrar avaria. Peça ao administrador a permissão de movimentações.':erroPt(e))}}}
+function mostraAbaixo(t){let d=$('#mmsg');if(!d){d=document.createElement('div');d.id='mmsg';d.className='msg bad';d.setAttribute('role','alert');$('#res').appendChild(d)}d.textContent=t;sinal(false)}
+
 /* ---------- checagem de baia ---------- */
 let CK={ev:'',busca:''};
 const setorDe=it=>String(it.setor||(it.adicional?'ADICIONAIS':'OUTROS')).toUpperCase();
 const chkKey=it=>(it.pid||('d:'+norm(it.desc)))+'|'+setorDe(it);
 const itensDe=e=>(e.itens||[]).filter(it=>String(it.desc||'').trim());
-$$('#abas button').forEach(b=>b.onclick=()=>{const a=b.dataset.a;$$('#abas button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('#pler').hidden=a!=='ler';$('#pchk').hidden=a!=='chk';$('#histc').hidden=a!=='ler'||!HIST.length;if(a==='chk')chkDesenha();else foco()});
+$$('#abas button').forEach(b=>b.onclick=()=>{const a=b.dataset.a;$$('#abas button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));ABA=a;$('#pler').hidden=a==='chk';$('#pchk').hidden=a!=='chk';$('#histc').hidden=a==='chk'||!HIST.length;$('#manh').hidden=a!=='man';$('#res').innerHTML='';if(a==='chk')chkDesenha();else{montar();if(RM.cod)rmTela();foco()}});
 function chkDesenha(){const box=$('#pchk'),e=S.eventos.get(CK.ev);if(!e)return chkLista();
   const lin=itensDe(e),c=e.chk||{},m=c.itens||{},feitos=lin.filter(it=>(m[chkKey(it)]||{}).ok).length,secs=[...new Set(lin.map(setorDe))];
   box.innerHTML='<div class="card"><button class="btn sm" id="ckv" type="button">← Outras OS</button><b class="t" style="display:block;font-size:19px;margin-top:8px;overflow-wrap:anywhere">'+esc(e.nome||'')+'</b><span class="small mut">OS '+esc(e.numero||'—')+' · Baia '+esc(e.baia||'—')+' · '+feitos+' de '+lin.length+' itens checados</span>'+(c.ts?'<div class="msg ok" style="margin-bottom:0">Concluída por '+esc(c.por||'')+' em '+esc(quando(c.ts))+'</div>':'')+'</div>'
