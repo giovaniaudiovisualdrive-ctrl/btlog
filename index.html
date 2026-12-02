@@ -244,6 +244,7 @@ textarea.i{min-height:80px;resize:vertical}
 
 .alert{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
 .alert .bar{width:4px;align-self:stretch;border-radius:2px;background:var(--gray)}
+.alert.exc{background:#3b1a66;border-color:#a855f7;color:#fff}.alert.exc .bar{background:#c084fc}.alert.exc .small,.alert.exc .mono{color:#eadcff}
 .alert.bad .bar{background:var(--bad)} .alert.warn .bar{background:var(--warn)} .alert.info .bar{background:var(--info)} .alert.ok .bar{background:var(--ok)}
 .alert b{display:block}
 .list{display:flex;flex-direction:column;gap:8px}
@@ -514,7 +515,7 @@ main::before{content:"";display:block;height:4px;background:var(--faixa,var(--ac
 .k-modo button{border:2px solid #2a3746;background:var(--k-card);color:#c9d4e0;border-radius:10px;padding:10px 18px;font-weight:700;font-size:inherit;cursor:pointer}
 .k-modo button.on{background:#6b9cff;border-color:#6b9cff;color:#0b1424}
 .k-fb{border-radius:14px;padding:16px 20px;font-size:clamp(18px,2vw,30px);background:var(--k-card);border-left:10px solid var(--k-mut)}
-.k-fb.k-ok{border-left-color:#3fcf80}.k-fb.k-warn{border-left-color:#f0aa36}.k-fb.k-bad{border-left-color:#ff6d60;background:#3a1a17}
+.k-fb.k-exc{border-left-color:#c084fc;background:#4a1f85;color:#fff}.k-fb.k-ok{border-left-color:#3fcf80}.k-fb.k-warn{border-left-color:#f0aa36}.k-fb.k-bad{border-left-color:#ff6d60;background:#3a1a17}
 .k-fb .btn{display:none}
 .fileover{position:relative;overflow:hidden}
 .fileover input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:100px;z-index:2}
@@ -2777,7 +2778,7 @@ V.leitor=()=>{
     <div class="btn pri big fileover" style="justify-content:center;padding:18px;font-size:16px">Fotografar código<input type="file" accept="image/*" capture="environment" id="scfile" aria-label="Fotografar código"></div>
     <div class="btn big fileover" style="justify-content:center;padding:18px">Da galeria<input type="file" accept="image/*" id="scfile2" aria-label="Escolher foto da galeria"></div></div>
    <span class="small muted">Dica: deixe o código reto, ocupando boa parte da foto e com boa luz. Se o botão não abrir a câmera, use “Da galeria” e escolha “Câmera” no menu que aparece.</span>
-   <div id="sclast"></div>
+   <div id="sclast">${LASTMSG&&Date.now()-LASTMSG.ts<(LASTMSG.cls==="ok"?20000:180000)?`<div class="alert ${LASTMSG.cls}"><span class="bar"></span><div style="min-width:0">${LASTMSG.html}</div></div>`:""}</div>
   </div></div>
   <div id="scctx" style="display:flex;flex-direction:column;gap:14px"></div></div>`);
   $$('.modos button').forEach(b=>b.onclick=()=>{SC.modo=b.dataset.m;pararCamera();render()});
@@ -2798,9 +2799,9 @@ V.scanner=()=>{location.replace('#leitor')};
 function drawLeitorCtx(){const box=$('#scctx');if(!box)return;let h='';
   if(SC.modo==='posto')h=postoCtx();
   if(SC.modo==='sep'||SC.modo==='ret'){const T=SC.modo;const e=get('eventos',SC.ev);if(!e)h=`<div class="empty">Escolha o evento para ${T==='sep'?'separar o material':'conferir o retorno'}.</div>`;else{const tot=(e.itens||[]).length,okN=(e.itens||[]).filter(it=>(T==='sep'?it.conf:it.ret)||(it.pid&&lidoQtd(T,e.id,it.pid)>=it.qtd)).length,p={ok:okN,tot,pct:tot?Math.round(okN/tot*100):0};
-    h=`<div class="card"><div class="row" style="justify-content:space-between"><h2>${T==='sep'?'Saída':'Retorno'} · ${esc(e.nome)}</h2><b class="num">${p.ok}/${p.tot} itens</b></div><div class="bar-m" style="margin:8px 0 12px"><i style="width:${p.pct}%"></i></div><div class="list">${(e.itens||[]).map(it=>{const pr=get('produtos',it.pid);const n=it.pid?lidoQtd(T,e.id,it.pid):0;const ok=(T==='sep'?it.conf:it.ret)||n>=it.qtd;return `<div class="row small" style="justify-content:space-between;padding:8px 10px;border-radius:8px;background:${ok?'var(--ok-weak)':'var(--panel2)'}"><span><span class="mono">${esc(pr?pr.codigo:'')}</span> ${esc(pr?pr.nome:it.desc)}</span><b class="num" style="color:var(--${ok?'ok':'muted'})">${n}/${it.qtd}</b></div>`}).join('')||'<span class="muted">Evento sem materiais lançados.</span>'}</div></div>`}}
+    h=`<div class="card"><div class="row" style="justify-content:space-between"><h2>${T==='sep'?'Saída':'Retorno'} · ${esc(e.nome)}</h2><b class="num">${p.ok}/${p.tot} itens</b></div><div class="bar-m" style="margin:8px 0 12px"><i style="width:${p.pct}%"></i></div><div class="list">${(e.itens||[]).map(it=>{const pr=get('produtos',it.pid);const n=it.pid?lidoQtd(T,e.id,it.pid):0;const ok=(T==='sep'?it.conf:it.ret)||n>=it.qtd;return `<div class="row small" style="justify-content:space-between;padding:8px 10px;border-radius:8px;background:${n>n0(it.qtd)?'#3b1a66;color:#fff':ok?'var(--ok-weak)':'var(--panel2)'}"><span><span class="mono">${esc(pr?pr.codigo:'')}</span> ${esc(pr?pr.nome:it.desc)}</span><b class="num" style="color:${n>n0(it.qtd)?'#d8b4fe':'var(--'+(ok?'ok':'muted')+')'}">${n}/${it.qtd}${n>n0(it.qtd)?' · excedente':''}</b></div>`}).join('')||'<span class="muted">Evento sem materiais lançados.</span>'}</div></div>`}}
   if(SC.modo==='inv'){const inv=get('inventarios',SC.inv);if(inv){const D=contagemDados(inv);const mine=D.ls.filter(l=>l.por===ME.id).length;h=`<div class="card"><h2>${esc(inv.nome)}</h2><div class="grid g3" style="margin-top:8px"><div class="kpi"><span class="l">Leituras (todos)</span><span class="v">${D.ls.length}</span></div><div class="kpi"><span class="l">Suas leituras</span><span class="v">${mine}</span></div><div class="kpi"><span class="l">Itens faltando</span><span class="v" style="color:var(--bad)">${D.esperados.filter(x=>x.cont<x.esp).length}</span></div></div><a href="#contagem" class="small">Ver relatório completo</a></div>`}}
-  h+=`<div class="card"><h3>Leituras desta sessão</h3><div class="list small" style="margin-top:6px">${SC.log.slice(0,25).map((l,i)=>`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span><span class="dot ${l.cls==='ok'?'ok':l.cls==='bad'?'bad':'warn'}"></span> ${l.hora} · <span class="mono">${esc(l.code)}</span> · ${l.txt}</span>${l.doc?`<button class="btn sm" data-undo="${i}">Desfazer</button>`:''}</div>`).join('')||'<span class="muted">Nenhuma leitura ainda.</span>'}</div></div>`;
+  h+=`<div class="card"><h3>Leituras desta sessão</h3><div class="list small" style="margin-top:6px">${SC.log.slice(0,25).map((l,i)=>`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span><span class="dot ${l.cls==='ok'?'ok':l.cls==='bad'?'bad':'warn'}"${l.cls==='exc'?' style="background:#a855f7"':''}></span> ${l.hora} · <span class="mono">${esc(l.code)}</span> · ${l.txt}</span>${l.doc?`<button class="btn sm" data-undo="${i}">Desfazer</button>`:''}</div>`).join('')||'<span class="muted">Nenhuma leitura ainda.</span>'}</div></div>`;
   box.innerHTML=h;$$('[data-undo]').forEach(b=>b.onclick=async()=>{const l=SC.log[+b.dataset.undo];if(l&&l.doc){await del('leituras',l.doc);l.doc='';l.txt+=' (desfeito)';drawLeitorCtx()}});
 }
 
@@ -2835,7 +2836,7 @@ async function lerCodigo(code){
     if(r.u&&(S.leituras.some(l=>l.tipo===T&&l.eventoId===e.id&&l.uid===r.u.id)||(DB&&await DB.doc('leituras/'+fixo).get().then(s=>s.exists).catch(()=>false)))){show('warn',`S/N ${esc(r.u.serie)} já foi lido ${T==='sep'?'na saída':'no retorno'} deste evento (talvez em outro aparelho).`);log('warn','repetido');return}
     if(r.u&&T==='sep'&&r.u.status!=='Disponível')show('warn',`Atenção: S/N ${esc(r.u.serie)} está como ${esc(r.u.status)}.`);
     const d=await put('leituras',{id:fixo||undefined,tipo:T,eventoId:e.id,pid:r.p.id,uid:r.u?r.u.id:'',qtd:r.u?1:SC.qtd,codigo:code,por:ME.id||'',porNome:ME.nome||'',ts:Date.now()},{silent:true});
-    const n=lidoQtd(T,e.id,r.p.id);show(n>it.qtd?'warn':'ok',`<b>${esc(r.p.nome)}</b> — ${n} de ${it.qtd}${n>it.qtd?' (passou da quantidade pedida)':n>=it.qtd?' · completo':''}`);log('ok',esc(r.p.nome)+` ${n}/${it.qtd}`,d.id);return}
+    const n=lidoQtd(T,e.id,r.p.id),exc=n>n0(it.qtd);if(exc){show('exc',`<b style="font-size:18px">EXCEDENTE: ${n} de ${it.qtd}</b><div><b>${esc(r.p.nome)}</b>${r.u?' · S/N '+esc(r.u.serie):''}</div><div class="small">Passou ${n-n0(it.qtd)} da quantidade pedida na OS. Se foi engano, desfaça a leitura; se é para ir a mais, lance como adicional.</div>`);setTimeout(()=>falar('Excedente. Passou da quantidade pedida.'),500);log('exc',esc(r.p.nome)+` ${n}/${it.qtd} · EXCEDENTE`,d.id);return}show('ok',`<b>${esc(r.p.nome)}</b> — ${n} de ${it.qtd}${n>=it.qtd?' · completo':''}`);log('ok',esc(r.p.nome)+` ${n}/${it.qtd}`,d.id);return}
   if(SC.modo==='inv'){const inv=get('inventarios',SC.inv);if(!inv){show('warn','Escolha a contagem primeiro.');return}if(inv.status==='Finalizado'){show('warn','Esta contagem já foi finalizada.');return}
     const fixo=r.u?`inv_${inv.id}_${r.u.id}`.slice(0,190):'';
     if(r.u&&(S.leituras.some(l=>l.tipo==='inv'&&l.invId===inv.id&&l.uid===r.u.id)||(DB&&await DB.doc('leituras/'+fixo).get().then(s=>s.exists).catch(()=>false)))){show('warn',`S/N ${esc(r.u.serie)} já foi contado (talvez em outro aparelho).`);log('warn','repetido');return}
@@ -3771,10 +3772,11 @@ let AC=null;
 function tom(seq){if(!SOM.on)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();let t=AC.currentTime+.01;
   seq.forEach(([f,d,tp])=>{const o=AC.createOscillator(),g=AC.createGain();o.type=tp||'sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+.02);t+=d+.05})}catch(e){}}
 /* cada situação tem um som próprio, para a equipe reconhecer sem olhar a tela */
-const SONS={ok:[[1320,.09]],saida:[[880,.08],[1320,.11]],entrada:[[1320,.08],[880,.11]],aviso:[[660,.13],[660,.13]],erro:[[200,.4,'square']],alerta:[[988,.16,'square'],[740,.16,'square'],[988,.16,'square'],[740,.16,'square']]};
+const SONS={ok:[[1320,.09]],saida:[[880,.08],[1320,.11]],entrada:[[1320,.08],[880,.11]],aviso:[[660,.13],[660,.13]],erro:[[200,.4,'square']],alerta:[[988,.16,'square'],[740,.16,'square'],[988,.16,'square'],[740,.16,'square']],excede:[[523,.09,'triangle'],[784,.09,'triangle'],[1047,.09,'triangle'],[1568,.3,'triangle']]};
 const som=t=>tom(SONS[t]||SONS.ok);
 function falar(txt){if(!SOM.on)return;try{const s=window.speechSynthesis;if(!s)return;s.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='pt-BR';u.rate=1.02;const v=s.getVoices().find(x=>/pt[-_]BR/i.test(x.lang));if(v)u.voice=v;s.speak(u)}catch(e){}}
-function feedback(cls){try{navigator.vibrate&&navigator.vibrate(cls==='ok'?60:[90,60,90])}catch(e){}som(cls==='ok'?(SC.modo==='sep'?'saida':SC.modo==='ret'?'entrada':'ok'):cls==='bad'?'erro':'aviso')}
+function pisca(cls){if(cls!=='bad'&&cls!=='exc')return;try{const d=document.createElement('div');d.setAttribute('aria-hidden','true');d.style.cssText='position:fixed;inset:0;z-index:99980;pointer-events:none;transition:opacity 1.6s ease-out;box-shadow:inset 0 0 0 16px '+(cls==='exc'?'#a855f7':'#ff3b30')+',inset 0 0 120px '+(cls==='exc'?'rgba(168,85,247,.55)':'rgba(255,59,48,.5)');document.body.appendChild(d);setTimeout(()=>d.style.opacity='0',900);setTimeout(()=>d.remove(),2700)}catch(e){}}
+function feedback(cls){pisca(cls);try{navigator.vibrate&&navigator.vibrate(cls==='ok'?60:[90,60,90])}catch(e){}som(cls==='exc'?'excede':cls==='ok'?(SC.modo==='sep'?'saida':SC.modo==='ret'?'entrada':'ok'):cls==='bad'?'erro':'aviso')}
 function alternarSom(){SOM.on=!SOM.on;try{localStorage.setItem('gad-som',SOM.on?'1':'0')}catch(e){}if(SOM.on){som('ok');falar('Som ligado')}toast(SOM.on?'Som e voz ligados':'Som e voz desligados')}
 let LASTMSG=null;
 
