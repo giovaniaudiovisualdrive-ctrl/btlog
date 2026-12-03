@@ -1,7 +1,7 @@
 // BTLOG — funcionamento offline.
 // Guarda o aplicativo e as bibliotecas no aparelho. Os DADOS ficam no banco local
 // e não são guardados aqui: sem internet o sistema abre, mas não carrega dados.
-const VERSAO = 'btlog-v40';
+const VERSAO = 'btlog-v41';
 const BASE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -26,4 +26,14 @@ self.addEventListener('fetch', e => {
   }
   // bibliotecas e fontes de fora: usa o que está guardado, e guarda na primeira vez
   e.respondWith(caches.match(req).then(r => r || fetch(req).then(resp => { const c = resp.clone(); caches.open(VERSAO).then(x => x.put(req, c)); return resp; })));
+});
+
+// aviso de checkpoint: tocar na notificação abre (ou traz para a frente) o app que avisou
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './motorista/';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(x => x.url.split('#')[0] === url.split('#')[0]) || cs.find(x => x.url.includes('/motorista/'));
+    return c ? c.focus() : self.clients.openWindow(url);
+  }));
 });
