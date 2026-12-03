@@ -46,6 +46,9 @@ label.f{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .small{font-size:13px}.mut{color:var(--mut)}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0 0;font-size:14px}
 dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}
+#ckt{position:fixed;left:0;right:0;top:0;z-index:55;background:#b45309;color:#fff;padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 14px max(16px,env(safe-area-inset-left,0px));box-shadow:0 6px 18px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:6px}
+#ckt b{font-size:19px}
+#ckt .btn{width:100%;margin-top:4px}
 #emg{position:fixed;left:max(14px,env(safe-area-inset-left,0px));right:max(14px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;height:64px;border:0;border-radius:14px;background:#b00020;color:#fff;font:800 19px system-ui,sans-serif;letter-spacing:.06em;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 6px 18px rgba(0,0,0,.45);max-width:560px;margin:0 auto}
 #emg span{display:block;font:500 12px system-ui,sans-serif;letter-spacing:0;opacity:.9}
 #emg i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.35);pointer-events:none}
@@ -143,7 +146,7 @@ async function entrar(s){if(!s)return tela('login');tela('espera','Carregando…
     if(!u||u.bloqueado||!u.papel){$('#quem').textContent=s.user.email||'';tela('espera','Sua conta ainda não tem um perfil liberado. Peça ao administrador para liberar o seu acesso no BTLOG.');return}
     EU.id=s.user.id;EU.nome=u.nome||s.user.email||'';EU.papel=u.papel;EU.pessoaId=u.pessoa_id||'';await carregar();
     motId=S.motoristas.has(EU.pessoaId)?EU.pessoaId:(S.motoristas.has(guarda.get('btl-mot'))?guarda.get('btl-mot'):'');
-    $('#quem').textContent=EU.nome;tela('app');desenha();clearInterval(tick);tick=setInterval(relogio,5000);$('#emg').hidden=false}
+    $('#quem').textContent=EU.nome;tela('app');desenha();clearInterval(tick);tick=setInterval(relogio,5000);$('#emg').hidden=false;clearInterval(cfgT);cfgT=setInterval(pollCfg,20000);ckTeste()}
   catch(e){tela('espera',erroPt(e)+' Recarregue a página para tentar de novo.')}}
 
 /* ---------- telas ---------- */
@@ -211,6 +214,15 @@ function telaRota(v){const par=(v.paradas||[]),prox=par.find(p=>!p.ts),km=kmGps(
     const geo=await ondeEstou(),lit=(v.abastecimentos||[]).reduce((s,a)=>s+n0(a.litros),0),val=(v.abastecimentos||[]).reduce((s,a)=>s+n0(a.valor),0);
     await muda(v,x=>{x.retorno={ts:Date.now(),odo,fotoTs:foto.ts,geo,comb:$('#rc').value,litros:lit||'',valor:val||'',obs:$('#rb').value.trim()};x.kmGps=+kmGps(x).toFixed(1);x.status='Concluída';const al=[],est=n0(x.tempoEst),dur=(Date.now()-n0(x.saida.ts))/60000;if(menor)al.push(alerta('odoMenor','retorno','Odômetro da chegada ('+fmt(odo)+' km) menor que o da saída ('+fmt(x.saida.odo)+' km).'));if(est&&dur>est*3+120)al.push(alerta('tempoExcedido','retorno','A viagem durou '+Math.floor(dur/60)+' h '+Math.round(dur%60)+' min. O estimado de ida e volta era '+Math.floor(est*2/60)+' h '+Math.round(est*2%60)+' min.'));if(al.length)x.alertas=(x.alertas||[]).concat(al)},menor?'Retorno registrado.':'Retorno registrado: '+fmt(odo-n0(v.saida.odo))+' km rodados.',b);
     const ve=S.veiculos.get(v.veiculoId);if(ve&&!menor)gravar('veiculos',Object.assign({},ve,{odometro:odo})).catch(()=>{})}}
+
+/* ---------- checkpoint de teste (ligado pelo administrador) ---------- */
+let cfgT=null,cktT=null;
+async function pollCfg(){try{const r=await sb.from('docs').select('id,data').eq('col','config').eq('id','geral').eq('deleted',false).maybeSingle();if(r.error||!r.data)return;const d=Object.assign({},r.data.data||{},{id:'geral'});S.config.set('geral',d);const m=n0(d.checkpointMin);if(m>0&&m!==ckMin){ckMin=m;relogio()}ckTeste()}catch(e){}}
+function ckTestePara(){clearInterval(cktT);cktT=null;const b=$('#ckt');if(b)b.remove()}
+function ckTeste(){const t=(S.config.get('geral')||{}).ckTeste||{};if(!motId||!t.on||!t.id||Date.now()-n0(t.ts)>30*60000||guarda.get('btl-ckt')===t.id)return ckTestePara();if($('#ckt'))return;
+  const d=document.createElement('div');d.id='ckt';d.setAttribute('role','alertdialog');d.innerHTML='<b>Checkpoint de teste</b><span>A logística está testando o aviso. Toque para confirmar que recebeu.</span><button type="button" class="btn pri big" id="cktok">Confirmar que recebi</button>';document.body.appendChild(d);alarme();cktT=setInterval(alarme,3000);
+  d.querySelector('#cktok').onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Confirmando…';clearInterval(cktT);cktT=null;const v=aberta(),mo=S.motoristas.get(motId)||{},ts=Date.now(),geo=await ondeEstou();
+    try{await gravar('emergencias',{id:uid(),tipo:'ckteste',st:'teste',testeId:t.id,ts,por:EU.id,porNome:EU.nome,motoristaId:motId,motoristaNome:mo.nome||EU.nome,veiculoId:v?v.veiculoId:'',placa:v?v.placa:'',geo});guarda.set('btl-ckt',t.id);ckTestePara();aviso('ok','Checkpoint de teste confirmado.')}catch(er){b.disabled=false;b.textContent='Confirmar que recebi';aviso('bad',erroPt(er))}}}
 
 /* ---------- emergência ---------- */
 (function(){const b=$('#emg');let t=null;const solta=()=>{clearTimeout(t);t=null;b.classList.remove('seg')},aperta=e=>{e.preventDefault();if(t)return;b.classList.add('seg');t=setTimeout(()=>{solta();emergencia()},2000)};
