@@ -1,7 +1,7 @@
 // BTLOG — funcionamento offline.
 // Guarda o aplicativo e as bibliotecas no aparelho. Os DADOS ficam no banco local
 // e não são guardados aqui: sem internet o sistema abre, mas não carrega dados.
-const VERSAO = 'btlog-v41';
+const VERSAO = 'btlog-v42';
 const BASE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -28,12 +28,23 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.match(req).then(r => r || fetch(req).then(resp => { const c = resp.clone(); caches.open(VERSAO).then(x => x.put(req, c)); return resp; })));
 });
 
-// aviso de checkpoint: tocar na notificação abre (ou traz para a frente) o app que avisou
+// tocar na notificação abre (ou traz para a frente) a tela certa: app do motorista ou sistema
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || './motorista/';
+  const url = new URL((e.notification.data && e.notification.data.url) || './motorista/', self.registration.scope);
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
-    const c = cs.find(x => x.url.split('#')[0] === url.split('#')[0]) || cs.find(x => x.url.includes('/motorista/'));
-    return c ? c.focus() : self.clients.openWindow(url);
+    const c = cs.find(x => { try { return new URL(x.url).pathname === url.pathname; } catch (er) { return false; } });
+    return c ? c.focus() : self.clients.openWindow(url.href);
+  }));
+});
+
+// aviso enviado pelo servidor (checkpoint vencido, emergência, teste): aparece mesmo com o app fechado
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
+  const url = new URL(d.url || './', self.registration.scope).href;
+  e.waitUntil(self.registration.showNotification(d.t || 'BTLOG', {
+    body: d.b || '', tag: d.tag || 'btlog', renotify: true, requireInteraction: true,
+    vibrate: [450, 150, 450, 150, 450], icon: new URL('icon-192.png', self.registration.scope).href, data: { url }
   }));
 });

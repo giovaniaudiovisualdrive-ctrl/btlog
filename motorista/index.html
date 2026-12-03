@@ -93,6 +93,7 @@ details summary{cursor:pointer;min-height:30px}details[open] summary{margin-bott
     <p class="small" style="margin:12px 0 0"><a href="../">Esqueci a senha / criar conta (abre o sistema completo)</a></p>
   </form>
   <div class="card" id="espera" hidden><p style="margin:0" id="esperat">Carregando…</p></div>
+  <div id="avb" hidden></div>
   <main id="app" hidden></main>
   <div id="aviso" aria-live="assertive"></div>
   <div style="height:92px"></div>
@@ -157,7 +158,7 @@ async function entrar(s){if(!s)return tela('login');tela('espera','Carregando…
     if(!u||u.bloqueado||!u.papel){$('#quem').textContent=s.user.email||'';tela('espera','Sua conta ainda não tem um perfil liberado. Peça ao administrador para liberar o seu acesso no BTLOG.');return}
     EU.id=s.user.id;EU.nome=u.nome||s.user.email||'';EU.papel=u.papel;EU.pessoaId=u.pessoa_id||'';await carregar();
     motId=S.motoristas.has(EU.pessoaId)?EU.pessoaId:(S.motoristas.has(guarda.get('btl-mot'))?guarda.get('btl-mot'):'');
-    $('#quem').textContent=EU.nome;tela('app');desenha();clearInterval(tick);tick=setInterval(relogio,5000);$('#emg').hidden=false;clearInterval(cfgT);cfgT=setInterval(pollCfg,20000);ckTeste()}
+    $('#quem').textContent=EU.nome;tela('app');desenha();clearInterval(tick);tick=setInterval(relogio,5000);$('#emg').hidden=false;clearInterval(cfgT);cfgT=setInterval(pollCfg,20000);ckTeste();avisosBarra();avisosAssina(false).catch(()=>{})}
   catch(e){tela('espera',erroPt(e)+' Recarregue a página para tentar de novo.')}}
 
 /* ---------- telas ---------- */
@@ -203,7 +204,7 @@ function telaPartida(){const vs=[...S.veiculos.values()].filter(x=>!x.arquivado)
    +'<label class="f" for="pe">Evento (opcional)</label><select class="i" id="pe"><option value="">— sem evento —</option>'+evs.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.nome)+'</option>').join('')+'</select>'
    +'<label class="f" for="po">Odômetro na saída (km)</label><input class="i mono" id="po" type="number" inputmode="numeric" min="0"><div class="small mut" id="pou"></div>'+fotoCampo('pf')
    +'<button class="btn pri big" id="pgo" style="margin-top:14px"'+(vs.length?'':' disabled')+'>Registrar partida</button></div>'+historico();
-  if($('#tmot'))$('#tmot').onclick=()=>{motId='';guarda.set('btl-mot','');desenha()};ligaFoto('pf');
+  if($('#tmot'))$('#tmot').onclick=()=>{motId='';avisosBarra();guarda.set('btl-mot','');desenha()};ligaFoto('pf');
   const ult=()=>{const o=ultOdo($('#pv').value);$('#pou').textContent=o?'Último odômetro registrado deste veículo: '+fmt(o)+' km':''};if($('#pv')){$('#pv').onchange=ult;ult()}
   $('#pd').onchange=()=>{$('#pdt').hidden=!!$('#pd').value};
   $('#pgo').onclick=async()=>{const b=$('#pgo'),vid=$('#pv').value,ve=S.veiculos.get(vid),d=S.destinos.get($('#pd').value),dest=d?d.nome:$('#pdt').value.trim(),odo=n0($('#po').value),min=ultOdo(vid);
@@ -220,7 +221,7 @@ function telaRota(v){const par=(v.paradas||[]),prox=par.find(p=>!p.ts),km=kmGps(
   const linha=[];linha.push(['Saída',dia(v.saida.ts)+' · '+fmt(v.saida.odo)+' km',v.saida.geo]);par.filter(p=>p.ts).forEach(p=>linha.push(['Parada: '+p.local,hora(p.ts),p.geo]));(v.checkpoints||[]).forEach(c=>linha.push([c.tipo==='destino'?'Chegada ao destino':'Checkpoint',hora(c.ts),c.geo]));ab.forEach(a=>linha.push(['Abastecimento',hora(a.ts)+' · '+fmt(a.litros)+' L'+(a.valor?' · R$ '+fmt(a.valor):''),a.geo]));if(v.voltaTs)linha.push(['Volta iniciada',hora(v.voltaTs),null]);
   $('#app').innerHTML='<div class="card"><span class="pill">Em rota</span><b class="t" style="font-size:20px;display:block;margin-top:6px">'+esc(v.destino)+'</b><span class="small mut">'+esc(v.placa)+(v.eventoNome?' · '+esc(v.eventoNome):'')+' · saiu às '+hora(v.saida.ts)+(v.distEst?' · estimado '+fmt(v.distEst)+' km':'')+'</span>'
    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><a class="btn big" style="display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;font-size:16px" target="_blank" rel="noopener" href="'+esc(linkRota(v))+'">Google Maps</a><a class="btn big" style="display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;font-size:16px" target="_blank" rel="noopener" href="'+esc(linkWaze(v))+'">Waze</a></div><p class="small mut" style="margin:6px 0 0;text-align:center">Depois de abrir a navegação, volte a este app nos checkpoints.</p></div>'
-   +'<div id="rck" class="msg"></div>'+(('Notification' in window)&&Notification.permission==='default'?'<button class="btn" id="rnt" type="button" style="width:100%;margin-bottom:8px">Ativar aviso de checkpoint neste celular</button>':'')
+   +'<div id="rck" class="msg"></div>'
    +'<button class="btn pri big" id="rcp">Registrar checkpoint</button>'
    +(prox?'<button class="btn big" id="rpa" style="margin-top:8px">Cheguei na parada: '+esc(prox.local)+'</button>':'')
    +(!v.chegadaTs?'<button class="btn big" id="rch" style="margin-top:8px">Cheguei ao destino</button>':!v.voltaTs?'<button class="btn big" id="rvt" style="margin-top:8px">Iniciar a volta</button>':'')
@@ -228,7 +229,6 @@ function telaRota(v){const par=(v.paradas||[]),prox=par.find(p=>!p.ts),km=kmGps(
    +'<details class="card"><summary><b>Registrar retorno (check-out)</b></summary><label class="f" for="ro">Odômetro na chegada (km) · saída foi '+fmt(v.saida.odo)+'</label><input class="i mono" id="ro" type="number" inputmode="numeric">'+fotoCampo('rf')+'<label class="f" for="rc">Nível do tanque na chegada</label><select class="i" id="rc"><option value="">—</option><option>Cheio</option><option>3/4</option><option>1/2</option><option>1/4</option><option>Reserva</option></select><label class="f" for="rb">Observações (avaria, multa, pedágio, atraso)</label><textarea class="i" id="rb" rows="2"></textarea><button class="btn pri big" id="rok" style="margin-top:12px">Registrar retorno</button></details>'
    +'<div class="card"><b>Linha do tempo</b>'+(km>0.2?' <span class="pill">'+fmt(km)+' km pelo GPS</span>':'')+'<ul class="hist">'+linha.map(l=>'<li><span class="dot ok"></span><span>'+esc(l[0])+'<br><span class="mut small">'+esc(l[1])+(l[2]?' · <a target="_blank" rel="noopener" href="'+esc(linkPonto(l[2]))+'">ver no mapa</a>':' · sem localização')+'</span></span></li>').join('')+'</ul><p class="small mut" style="margin:8px 0 0">O trajeto pelo GPS só é gravado com este app aberto na tela.</p></div>';
   relogio();
-  if($('#rnt'))$('#rnt').onclick=async e=>{let r='denied';try{r=await Notification.requestPermission()}catch(er){}e.target.remove();aviso(r==='granted'?'ok':'warn',r==='granted'?'Avisos ativados neste celular.':'Aviso não ativado. Para ligar depois, libere as notificações do BTLOG Viatura nas configurações do celular.')};
   $('#rcp').onclick=async e=>{const b=e.currentTarget;b.textContent='Pegando o local…';const geo=await ondeEstou();muda(v,x=>{x.checkpoints=(x.checkpoints||[]).concat([{ts:Date.now(),geo}])},geo?'Checkpoint registrado com o local.':'Checkpoint registrado sem local: permita a localização para este site.',b)};
   if($('#rpa'))$('#rpa').onclick=async e=>{const b=e.currentTarget;b.textContent='Pegando o local…';const geo=await ondeEstou();muda(v,x=>{const p=x.paradas.find(q=>!q.ts);if(p){p.ts=Date.now();p.geo=geo}},'Parada registrada.',b)};
   if($('#rch'))$('#rch').onclick=async e=>{const b=e.currentTarget;b.textContent='Pegando o local…';const geo=await ondeEstou();muda(v,x=>{x.chegadaTs=Date.now();x.checkpoints=(x.checkpoints||[]).concat([{ts:Date.now(),geo,tipo:'destino'}])},'Chegada ao destino registrada.',b)};
@@ -243,6 +243,21 @@ function telaRota(v){const par=(v.paradas||[]),prox=par.find(p=>!p.ts),km=kmGps(
     await muda(v,x=>{x.retorno={ts:Date.now(),odo,fotoTs:foto.ts,geo,comb:$('#rc').value,litros:lit||'',valor:val||'',obs:$('#rb').value.trim()};x.kmGps=+kmGps(x).toFixed(1);x.status='Concluída';const al=[],est=n0(x.tempoEst),dur=(Date.now()-n0(x.saida.ts))/60000;if(menor)al.push(alerta('odoMenor','retorno','Odômetro da chegada ('+fmt(odo)+' km) menor que o da saída ('+fmt(x.saida.odo)+' km).'));if(est&&dur>est*3+120)al.push(alerta('tempoExcedido','retorno','A viagem durou '+Math.floor(dur/60)+' h '+Math.round(dur%60)+' min. O estimado de ida e volta era '+Math.floor(est*2/60)+' h '+Math.round(est*2%60)+' min.'));if(al.length)x.alertas=(x.alertas||[]).concat(al)},menor?'Retorno registrado.':'Retorno registrado: '+fmt(odo-n0(v.saida.odo))+' km rodados.',b);
     const ve=S.veiculos.get(v.veiculoId);if(ve&&!menor)gravar('veiculos',Object.assign({},ve,{odometro:odo})).catch(()=>{})}}
 
+/* ---------- avisos no celular (chegam com o app fechado e a tela bloqueada) ---------- */
+const b64u=t=>{const p='='.repeat((4-t.length%4)%4),r=atob((t+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+const avisosTem=()=>('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);
+async function avisosAssina(pede){if(!avisosTem())return 'sem';if(Notification.permission==='default'){if(!pede)return 'default';const r=await Notification.requestPermission();if(r!=='granted')return r}if(Notification.permission!=='granted')return 'denied';
+  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub){const k=await sb.functions.invoke('push',{body:{acao:'chave'}});if(k.error||!k.data||!k.data.chave)throw new Error('chave');sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(k.data.chave)})}
+  const r=await sb.functions.invoke('push',{body:{acao:'assinar',sub:sub.toJSON(),app:'motorista',pessoaId:motId}});if(r.error||!(r.data&&r.data.ok))throw new Error('assinar');return 'ok'}
+function avisosBarra(){const b=$('#avb');if(!b)return;const iphone=/iPhone|iPad|iPod/.test(navigator.userAgent),instalado=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  if(!motId){b.hidden=true;return}
+  if(!avisosTem()){b.hidden=!iphone||instalado;b.innerHTML='<div class="msg warn">Para receber o aviso de checkpoint com o celular bloqueado no iPhone, instale o app: no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início". Abra o app pelo ícone novo.</div>';return}
+  if(Notification.permission==='granted'){b.hidden=true;return}
+  b.hidden=false;if(Notification.permission==='denied'){b.innerHTML='<div class="msg warn">As notificações do BTLOG Viatura estão bloqueadas neste celular. Sem elas o aviso de checkpoint não chega com a tela bloqueada. Libere nas configurações do celular.</div>';return}
+  b.innerHTML='<button class="btn pri" id="avbb" type="button" style="width:100%;margin-bottom:10px">Ativar avisos neste celular (checkpoint com a tela bloqueada)</button>';
+  $('#avbb').onclick=async e=>{const t=e.currentTarget;t.disabled=true;try{const r=await avisosAssina(true);aviso(r==='ok'?'ok':'warn',r==='ok'?'Avisos ativados neste celular.':'Aviso não ativado. Sem ele o checkpoint só toca com o app aberto.')}catch(er){aviso('bad','Não consegui ativar os avisos agora. Confira a internet e tente de novo.')}avisosBarra()}}
+function avisaPush(){try{sb.functions.invoke('push',{body:{acao:'agora'}}).catch(()=>{})}catch(e){}}
+
 /* ---------- checkpoint de teste (ligado pelo administrador) ---------- */
 let cfgT=null,cktT=null;
 async function pollCfg(){try{const r=await sb.from('docs').select('id,data').eq('col','config').eq('id','geral').eq('deleted',false).maybeSingle();if(r.error||!r.data)return;const d=Object.assign({},r.data.data||{},{id:'geral'});S.config.set('geral',d);const m=n0(d.checkpointMin);if(m>0&&m!==ckMin){ckMin=m;relogio()}ckTeste()}catch(e){}}
@@ -256,7 +271,7 @@ function ckTeste(){const t=(S.config.get('geral')||{}).ckTeste||{};if(!motId||!t
 (function(){const b=$('#emg');let t=null;const solta=()=>{clearTimeout(t);t=null;b.classList.remove('seg')},aperta=e=>{e.preventDefault();if(t)return;b.classList.add('seg');t=setTimeout(()=>{solta();emergencia()},2000)};
   b.addEventListener('pointerdown',aperta);['pointerup','pointerleave','pointercancel'].forEach(k=>b.addEventListener(k,solta));b.addEventListener('contextmenu',e=>e.preventDefault());
   b.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat)aperta(e)});b.addEventListener('keyup',solta)})();
-function avisaEmail(id){try{sb.functions.invoke('emergencia',{body:{id}}).catch(()=>{})}catch(e){}}
+function avisaEmail(id){try{sb.functions.invoke('emergencia',{body:{id}}).catch(()=>{})}catch(e){}avisaPush()}
 async function emergencia(){try{if(navigator.vibrate)navigator.vibrate([500,150,500])}catch(e){}const v=aberta(),id=uid(),cfg=S.config.get('geral')||{},tel=String(cfg.emergTel||'').replace(/\D/g,''),mo=S.motoristas.get(motId)||{},ts=Date.now();
   const d=document.createElement('div');d.id='emgt';d.setAttribute('role','alertdialog');d.innerHTML='<h1 style="margin:0 0 6px;font-size:26px">EMERGÊNCIA</h1><p id="emgs" style="margin:0 0 10px;font-size:17px">Enviando o aviso para a logística…</p>'
     +(tel?'<a class="btn pri" href="tel:+55'+esc(tel)+'">Ligar para a logística</a><a class="btn" id="emgw" target="_blank" rel="noopener" href="#">Mandar WhatsApp com o local</a>':'<p class="small">Nenhum telefone da logística cadastrado no BTLOG.</p>')
