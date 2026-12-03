@@ -112,7 +112,13 @@
     doc(caminho){const i=String(caminho).indexOf('/');return docRef(caminho.slice(0,i),caminho.slice(i+1))}};
   const USER={async me(){return {id:sessao.user.id,name:(eu&&eu.nome)||sessao.user.email||'',email:sessao.user.email||'',isOwner:!!(eu&&eu.papel==='admin'&&!eu.bloqueado),canEdit:false}},
     async profiles(ids){const r=await sb.from('usuarios').select('user_id,nome').in('user_id',ids||[]);const o={};(r.data||[]).forEach(x=>o[x.user_id]={name:x.nome||''});return o}};
-  window.claude={use(nome){if(nome==='db')return autenticado.then(()=>DB);if(nome==='user')return autenticado.then(()=>USER);return Promise.resolve(null)}};
+  /* Google (Drive, Planilhas, Agenda) pelo servidor do BTLOG, com a conta de serviço */
+  const MCP={async callTool(server,tool,input){let r;try{r=await sb.functions.invoke('google',{body:{server,tool,input:input||{}}})}catch(e){r={error:e}}
+      if(r&&r.error){let msg='',code='tool_error';try{const c=r.error.context;if(c&&typeof c.json==='function'){const j=await c.json();if(j&&j.error){msg=j.error.message||'';code=j.error.code||code}}}catch(e){}
+        const o=new Error(msg||(/fetch|network|Failed to send/i.test(String(r.error.message||''))?'Sem conexão com o servidor do BTLOG.':'O servidor não conseguiu falar com o Google: '+(r.error.message||'erro')));o.code='tool_error';o.motivo=code;o.retryable=false;throw o}
+      if(!r||!r.data||r.data.error){const j=(r&&r.data&&r.data.error)||{};const o=new Error(j.message||'Resposta inesperada do servidor.');o.code='tool_error';throw o}
+      return {payload:r.data.payload||{}}}};
+  window.claude={use(nome){if(nome==='db')return autenticado.then(()=>DB);if(nome==='user')return autenticado.then(()=>USER);if(nome==='mcp')return autenticado.then(()=>MCP);return Promise.resolve(null)}};
   window.BTLOG_SB=sb;
 })();
 
