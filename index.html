@@ -2415,7 +2415,7 @@ function sepQtd(eid,pid){const uids=new Set();let n=0;S.leituras.forEach(l=>{if(
 
 /* ================= movimentações ================= */
 const TIPOS_MOV=['Entrada – reposição','Entrada – novo produto','Quebra / avaria','Envio para manutenção','Retorno de manutenção','Baixa / perda','Transferência de local','Ajuste de contagem'];
-const MOVC={'Entrada – reposição':'ok','Entrada – novo produto':'ok','Quebra / avaria':'bad','Envio para manutenção':'warn','Retorno de manutenção':'teal','Baixa / perda':'bad','Transferência de local':'acc','Ajuste de contagem':'info'};
+const MOVC={'Avaria resolvida (consertado)':'ok','Entrada – reposição':'ok','Entrada – novo produto':'ok','Quebra / avaria':'bad','Envio para manutenção':'warn','Retorno de manutenção':'teal','Baixa / perda':'bad','Transferência de local':'acc','Ajuste de contagem':'info'};
 async function registrarMov(m){
   const p=clone(get('produtos',m.produtoId));if(!p.id){toast('Equipamento não encontrado');return}
   const u=m.unidadeId?clone(get('unidades',m.unidadeId)):null;const q=Math.max(1,n0(m.qtd)||1);
@@ -2426,11 +2426,13 @@ async function registrarMov(m){
     case 'Envio para manutenção':p.qtdManut=n0(p.qtdManut)+q;if(m.deQuarentena||(u&&u.status==='Quarentena'))p.qtdQuarentena=Math.max(0,n0(p.qtdQuarentena)-q);else p.qtdAvaria=Math.max(0,n0(p.qtdAvaria)-q);if(u){u.status='Em manutenção';delete u.quarentena}break;
     case 'Quarentena (avaliação)':p.qtdQuarentena=n0(p.qtdQuarentena)+q;if(u){u.status='Quarentena';u.quarentena={motivo:m.motivo||'',eventoId:m.eventoId||'',ts:Date.now(),por:ME.nome||''}}break;
     case 'Liberado da quarentena':p.qtdQuarentena=Math.max(0,n0(p.qtdQuarentena)-q);if(u){u.status='Disponível';delete u.quarentena}break;
-    case 'Retorno de manutenção':p.qtdManut=Math.max(0,n0(p.qtdManut)-q);if(u)u.status='Disponível';break;
+    case 'Retorno de manutenção':p.qtdManut=Math.max(0,n0(p.qtdManut)-q);if(u){u.status='Disponível';delete u.defeito}break;
+    case 'Avaria resolvida (consertado)':p.qtdAvaria=Math.max(0,n0(p.qtdAvaria)-q);if(u){u.status='Disponível';delete u.defeito}break;
     case 'Baixa / perda':p.qtd=Math.max(0,n0(p.qtd)-q);if(u){u.status='Baixado';u.arquivado=true}break;
     case 'Transferência de local':if(u)u.localId=m.localPara;else p.localId=m.localPara;m.localDe=u?(get('unidades',u.id)||{}).localId:(get('produtos',p.id)||{}).localId;break;
     case 'Ajuste de contagem':m.qtdAntes=n0(p.qtd);p.qtd=Math.max(0,n0(m.qtdNova));break;
   }
+  {const c=sitContas(p,u);if(c)Object.assign(p,c)}
   await put('produtos',p,{silent:true});if(u)await put('unidades',u,{silent:true});await put('movimentos',m);toast(m.tipo+' registrada');
 }
 function movModal(pre={}){
@@ -3919,7 +3921,20 @@ function secaoQuarentena(){
    ${linhas.length?`<div class="tbl-wrap"><table><thead><tr><th>Equipamento</th><th>Série</th><th class="r">Qtd</th><th>Motivo</th><th>Evento</th><th>Há</th><th></th></tr></thead><tbody>${linhas.map(l=>`<tr><td><span class="mono">${esc(l.p.codigo)}</span> ${esc(l.p.nome)}</td><td class="mono">${esc(l.u?l.u.serie:'—')}</td><td class="r">${l.qtd}</td><td class="small">${esc(l.motivo||'')}</td><td class="small">${l.ev?`<a href="#evento-${l.ev.id}">${esc(l.ev.nome)}</a>`:'—'}</td><td class="small">${l.ts?Math.floor((Date.now()-l.ts)/864e5)+' dias':'—'}</td>
      <td class="row" style="flex-wrap:nowrap">${pode('quarentena')?`<button class="btn sm" data-qlib="${l.p.id}" data-u="${l.u?l.u.id:''}" data-n="${l.qtd}">Liberar (sem defeito)</button>`:''}${pode('mov')?`<button class="btn sm" data-qman="${l.p.id}" data-u="${l.u?l.u.id:''}" data-n="${l.qtd}">Enviar p/ manutenção</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhum item em quarentena.</div>'}</div>`}
 const _vManut=V.manutencao;
-V.manutencao=()=>{_vManut();view(secaoOrdens());view(secaoQuarentena());ligaOrdens();
+/* situação por unidade: contadores do equipamento seguem os números de série quando todas as unidades têm série */
+function sitContas(p,uNovo){const us=S.unidades.filter(x=>x.produtoId===p.id&&!x.arquivado).map(x=>uNovo&&x.id===uNovo.id?uNovo:x).filter(x=>!x.arquivado);if(!us.length||us.length<n0(p.qtd))return null;const n=st=>us.filter(x=>x.status===st).length;return {qtdAvaria:n('Avariado'),qtdManut:n('Em manutenção'),qtdQuarentena:n('Quarentena')}}
+function secaoSituacao(){const pd=pode('mov')||pode('cadastro')||pode('quarentena');
+  S.produtos.forEach(p=>{const c=sitContas(p);if(c&&(n0(p.qtdAvaria)!==c.qtdAvaria||n0(p.qtdManut)!==c.qtdManut||n0(p.qtdQuarentena)!==c.qtdQuarentena)&&pd)put('produtos',Object.assign({},p,c),{silent:true}).catch(()=>{})});
+  const us=S.unidades.filter(u=>!u.arquivado&&['Avariado','Em manutenção','Quarentena'].includes(u.status)).map(u=>({u,p:get('produtos',u.produtoId)})).filter(x=>x.p).sort((a,b)=>String(a.u.status).localeCompare(String(b.u.status))||String(a.p.nome).localeCompare(String(b.p.nome)));
+  const sem=S.produtos.filter(p=>!p.arquivado&&!sitContas(p)&&(n0(p.qtdAvaria)>0||n0(p.qtdManut)>0));
+  const ult=u=>S.movimentos.filter(m=>m.unidadeId===u.id).sort((a,b)=>n0(b.ts)-n0(a.ts))[0];
+  const bt=(t,rot,pri)=>(id,pid)=>`<button class="btn sm${pri?' pri':''}" data-sit="${t}" data-u="${esc(id||'')}" data-p="${esc(pid)}">${rot}</button>`;
+  const A={env:bt('Envio para manutenção','Enviar para manutenção'),ok:bt('Avaria resolvida (consertado)','Consertado: liberar',1),volta:bt('Retorno de manutenção','Voltou consertado: liberar',1),lib:bt('Liberado da quarentena','Liberar',1),baixa:bt('Baixa / perda','Dar baixa (perda)')};
+  const linha=({u,p})=>{const m=ult(u),mot=(u.defeito&&u.defeito.motivo)||(m&&m.motivo)||'';return `<tr><td><span class="chip c-${u.status==='Em manutenção'?'warn':'bad'}">${esc(u.status==='Avariado'?'Com avaria':u.status)}</span></td><td><b>${esc(p.nome)}</b><br><span class="mono small muted">${esc(p.codigo||'')}</span></td><td class="mono"><b>${esc(u.serie)}</b></td><td class="small">${esc(mot||'sem motivo informado')}${m?`<br><span class="muted">${fDT(new Date(n0(m.ts)))}${m.porNome?' · '+esc(m.porNome):''}</span>`:''}</td><td style="white-space:nowrap">${pd?(u.status==='Avariado'?A.ok(u.id,p.id)+' '+A.env(u.id,p.id):u.status==='Em manutenção'?A.volta(u.id,p.id)+' '+A.baixa(u.id,p.id):A.lib(u.id,p.id)+' '+A.env(u.id,p.id)):''}</td></tr>`};
+  return `<div class="card" id="sitcard"><h2>Equipamentos parados <span class="muted small">${us.length+sem.length}</span></h2><p class="small muted" style="margin:2px 0 10px">Cada linha é uma unidade. Use os botões da própria linha: assim a ação vai sempre para o número de série certo. Enquanto estiver aqui, o equipamento não sai para evento.</p>
+   ${us.length||sem.length?`<div class="tbl-wrap"><table><thead><tr><th>Situação</th><th>Equipamento</th><th>Nº de série</th><th>Problema</th><th>O que fazer</th></tr></thead><tbody>${us.map(linha).join('')}${sem.map(p=>`<tr><td><span class="chip c-bad">${n0(p.qtdAvaria)?n0(p.qtdAvaria)+' com avaria':''}${n0(p.qtdAvaria)&&n0(p.qtdManut)?' · ':''}${n0(p.qtdManut)?n0(p.qtdManut)+' em manutenção':''}</span></td><td><b>${esc(p.nome)}</b><br><span class="mono small muted">${esc(p.codigo||'')}</span></td><td class="muted">sem nº de série</td><td class="small">controle por quantidade (1 unidade por clique)</td><td style="white-space:nowrap">${pd?(n0(p.qtdAvaria)?A.ok('',p.id)+' '+A.env('',p.id)+' ':'')+(n0(p.qtdManut)?A.volta('',p.id):''):''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhum equipamento com avaria, em manutenção ou em quarentena.</div>'}</div>`}
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-sit]');if(!b)return;const t=b.dataset.sit;if(t==='Baixa / perda'&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Clique de novo para dar baixa';return}b.disabled=true;await registrarMov({id:uid(),tipo:t,produtoId:b.dataset.p,unidadeId:b.dataset.u||'',qtd:1,motivo:t==='Avaria resolvida (consertado)'?'Liberado pela tela de manutenção':''});render()});
+V.manutencao=()=>{_vManut();view(secaoSituacao());view(secaoOrdens());view(secaoQuarentena());ligaOrdens();
   if($('#qnovo'))$('#qnovo').onclick=()=>movModal({tipo:'Quarentena (avaliação)'});
   $$('[data-qlib]').forEach(b=>b.onclick=()=>movModal({tipo:'Liberado da quarentena',produtoId:b.dataset.qlib,unidadeId:b.dataset.u}));
   $$('[data-qman]').forEach(b=>b.onclick=()=>movModal({tipo:'Envio para manutenção',produtoId:b.dataset.qman,unidadeId:b.dataset.u,deQuarentena:true}))};
