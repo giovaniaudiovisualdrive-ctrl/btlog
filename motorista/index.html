@@ -46,6 +46,13 @@ label.f{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .small{font-size:13px}.mut{color:var(--mut)}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0 0;font-size:14px}
 dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}
+#emg{position:fixed;left:max(14px,env(safe-area-inset-left,0px));right:max(14px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;height:64px;border:0;border-radius:14px;background:#b00020;color:#fff;font:800 19px system-ui,sans-serif;letter-spacing:.06em;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 6px 18px rgba(0,0,0,.45);max-width:560px;margin:0 auto}
+#emg span{display:block;font:500 12px system-ui,sans-serif;letter-spacing:0;opacity:.9}
+#emg i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.35);pointer-events:none}
+#emg.seg i{width:100%;transition:width 2s linear}
+#emgt{position:fixed;inset:0;z-index:60;background:#7a0016;color:#fff;overflow:auto;padding:calc(18px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#emgt .btn{width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:56px;font-size:17px}
+#emgt textarea{width:100%;margin-top:6px}
 #cam{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column}
 #camv{flex:1;min-height:0;position:relative;overflow:hidden}
 #camv video{width:100%!important;height:100%!important;object-fit:cover}
@@ -80,7 +87,9 @@ details summary{cursor:pointer;min-height:30px}details[open] summary{margin-bott
   <div class="card" id="espera" hidden><p style="margin:0" id="esperat">Carregando…</p></div>
   <main id="app" hidden></main>
   <div id="aviso" aria-live="assertive"></div>
+  <div style="height:92px"></div>
 </div>
+<button id="emg" type="button" hidden aria-label="Emergência: segure por 2 segundos">EMERGÊNCIA<span>segure 2 segundos</span><i></i></button>
 <script>
 (function(){'use strict';
 const URL_SB='https://stsqoukejyeodtydxycg.supabase.co',KEY_SB='sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m';
@@ -107,7 +116,7 @@ $('#bsair').onclick=async()=>{try{await sb.auth.signOut()}catch(e){}location.rel
 
 async function lerCol(c){const m=new Map();for(let de=0;;de+=1000){const r=await sb.from('docs').select('id,data').eq('col',c).eq('deleted',false).order('id').range(de,de+999);if(r.error)throw r.error;(r.data||[]).forEach(x=>m.set(x.id,Object.assign({},x.data||{},{id:x.id})));if(!r.data||r.data.length<1000)break}return m}
 async function gravar(c,o){const d=Object.assign({},o,{upd:Date.now()});const r=await sb.from('docs').upsert({col:c,id:d.id,data:d,deleted:false},{onConflict:'col,id'});if(r.error)throw r.error;if(S[c])S[c].set(d.id,d);return d}
-async function carregar(){const cs=['veiculos','motoristas','destinos','viagens','eventos','config'];const r=await Promise.all(cs.map(lerCol));cs.forEach((c,i)=>S[c]=r[i]);
+async function carregar(){const cs=['veiculos','motoristas','destinos','viagens','eventos','config'];S.emergencias=new Map();const r=await Promise.all(cs.map(lerCol));cs.forEach((c,i)=>S[c]=r[i]);
   S.config.forEach(d=>{const v=n0(d.checkpointMin!=null?d.checkpointMin:(d.valor!=null&&d.id==='checkpointMin'?d.valor:0));if(v>0)ckMin=v})}
 function ondeEstou(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);const t=setTimeout(()=>res(null),12000);navigator.geolocation.getCurrentPosition(p=>{clearTimeout(t);res({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),prec:Math.round(p.coords.accuracy)})},()=>{clearTimeout(t);res(null)},{enableHighAccuracy:true,timeout:11000,maximumAge:0})}catch(e){res(null)}})}
 const kmEntre=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dg=r(b.lng-a.lng),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
@@ -117,7 +126,11 @@ function linkRota(v){const d=S.destinos.get(v.destinoId),alvo=(d&&d.endereco&&!/
 function linkWaze(v){const d=S.destinos.get(v.destinoId),prox=(v.paradas||[]).find(p=>!p.ts),alvo=prox?prox.local:((d&&d.endereco&&!/^https?:/i.test(d.endereco)?d.endereco:'')||v.destino);if(!prox&&d&&Number(d.lat)&&Number(d.lng))return 'https://waze.com/ul?ll='+d.lat+'%2C'+d.lng+'&navigate=yes';return 'https://waze.com/ul?q='+encodeURIComponent(alvo||'')+'&navigate=yes'}
 function encolher(file,max){return new Promise(res=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);try{res(c.toDataURL('image/jpeg',.72))}catch(e){res('')}};im.onerror=()=>{URL.revokeObjectURL(u);res('')};im.src=u})}
 async function salvarFoto(id,img){const r=await sb.from('docs').upsert({col:'viagemfotos',id,data:{id,img,ts:Date.now()},deleted:false},{onConflict:'col,id'});if(r.error)throw r.error}
-let actx=null;function alarme(){try{if(navigator.vibrate)navigator.vibrate([300,150,300,150,300])}catch(e){}try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();[0,.35,.7].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+d);o.stop(actx.currentTime+d+.22)})}catch(e){}}
+let actx=null;function toque(emerg){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t0=actx.currentTime+.02,ring=(t,d,f1,f2)=>[f1,f2].forEach(f=>{const o=actx.createOscillator(),g=actx.createGain();o.type=emerg?'square':'sine';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.25,t+.03);g.gain.setValueAtTime(.25,t+d-.04);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+d+.02)});if(emerg)[0,.35,.7,1.05].forEach((d,i)=>ring(t0+d,.3,i%2?740:988,i%2?745:993));else{ring(t0,.45,440,480);ring(t0+.6,.45,440,480)}}catch(e){}}
+/* checkpoint vencido: toca como chamada de telefone, sem parar, até registrar */
+let ringT=null;function alarme(){try{if(navigator.vibrate)navigator.vibrate([450,150,450])}catch(e){}toque()}
+function ringLiga(){if(ringT)return;alarme();ringT=setInterval(()=>{const v=aberta();if(!v||proxCk(v)>Date.now())return ringPara();alarme()},3000)}
+function ringPara(){clearInterval(ringT);ringT=null}
 const ultOdo=vid=>{const ve=S.veiculos.get(vid)||{},de=n0(ve.odoTs);let m=n0(ve.odometro);S.viagens.forEach(v=>{if(v.veiculoId!==vid)return;if(v.saida&&n0(v.saida.ts)>de)m=Math.max(m,n0(v.saida.odo));if(v.retorno&&n0(v.retorno.ts)>de)m=Math.max(m,n0(v.retorno.odo));(v.abastecimentos||[]).forEach(a=>{if(n0(a.ts)>de)m=Math.max(m,n0(a.odo))})});return m};
 const alerta=(tipo,em,txt)=>({id:uid(),tipo,em,txt,ts:Date.now(),st:'pendente'}),FOTO_MAX=3*60000,fotoVelha=()=>!foto.img?'Tire a foto do odômetro.':Date.now()-foto.ts>FOTO_MAX?'A foto foi tirada há mais de 3 minutos. Tire outra agora.':'';
 /* odômetro menor que o registrado: avisa, descarta a foto e exige uma nova, tirada depois do aviso */
@@ -130,7 +143,7 @@ async function entrar(s){if(!s)return tela('login');tela('espera','Carregando…
     if(!u||u.bloqueado||!u.papel){$('#quem').textContent=s.user.email||'';tela('espera','Sua conta ainda não tem um perfil liberado. Peça ao administrador para liberar o seu acesso no BTLOG.');return}
     EU.id=s.user.id;EU.nome=u.nome||s.user.email||'';EU.papel=u.papel;EU.pessoaId=u.pessoa_id||'';await carregar();
     motId=S.motoristas.has(EU.pessoaId)?EU.pessoaId:(S.motoristas.has(guarda.get('btl-mot'))?guarda.get('btl-mot'):'');
-    $('#quem').textContent=EU.nome;tela('app');desenha();clearInterval(tick);tick=setInterval(relogio,20000)}
+    $('#quem').textContent=EU.nome;tela('app');desenha();clearInterval(tick);tick=setInterval(relogio,5000);$('#emg').hidden=false}
   catch(e){tela('espera',erroPt(e)+' Recarregue a página para tentar de novo.')}}
 
 /* ---------- telas ---------- */
@@ -172,7 +185,7 @@ function telaPartida(){const vs=[...S.veiculos.values()].filter(x=>!x.arquivado)
     try{await salvarFoto(id+'-s',foto.img);await gravar('viagens',{id,status:'Em rota',motoristaId:motId,motoristaNome:mo.nome,veiculoId:vid,placa:ve.placa,eventoId:ev?ev.id:'',eventoNome:ev?ev.nome:'',origem:'Galpão',destino:dest,destinoId:d?d.id:'',paradas:$('#pp').value.split('\n').map(x=>x.trim()).filter(Boolean).map(l=>({local:l})),distEst:d?n0(d.km)||'':'',tempoEst:d?n0(d.min)||'':'',checkpoints:[],abastecimentos:[],trilha:[],alertas:al,saida:{ts:Date.now(),odo,fotoTs:foto.ts,geo:await ondeEstou()},via:'viatura'});aviso('ok','Partida registrada. Boa viagem!');desenha()}
     catch(e){b.disabled=false;b.textContent='Registrar partida';aviso('bad',erroPt(e))}}}
 function proxCk(v){const ult=Math.max(n0(v.saida.ts),...(v.checkpoints||[]).map(c=>n0(c.ts)),...(v.paradas||[]).map(p=>n0(p.ts)));return ult+ckMin*60000}
-function relogio(){const v=aberta();if(!v||!$('#rck'))return;const falta=proxCk(v)-Date.now(),el=$('#rck');if(falta<=0){el.className='msg warn';el.innerHTML='<b class="t">Hora do checkpoint</b>Toque em “Registrar checkpoint”.';if(!relogio.tocou||Date.now()-relogio.tocou>120000){relogio.tocou=Date.now();alarme()}}else{el.className='msg';el.textContent='Próximo checkpoint em '+Math.ceil(falta/60000)+' min';relogio.tocou=0}}
+function relogio(){const v=aberta();if(!v||!$('#rck'))return ringPara();const falta=proxCk(v)-Date.now(),el=$('#rck');if(falta<=0){el.className='msg warn';el.innerHTML='<b class="t">Hora do checkpoint</b>Toque em “Registrar checkpoint”.';ringLiga()}else{ringPara();el.className='msg';el.textContent='Próximo checkpoint em '+Math.ceil(falta/60000)+' min';relogio.tocou=0}}
 async function muda(v,fn,okTxt,btn){if(btn){btn.disabled=true}try{const x=clone(S.viagens.get(v.id)||v);if(pend.length){x.trilha=(x.trilha||[]).concat(pend).slice(-600);pend=[]}await fn(x);await gravar('viagens',x);if(okTxt)aviso('ok',okTxt);desenha()}catch(e){if(btn)btn.disabled=false;aviso('bad',erroPt(e))}}
 function telaRota(v){const par=(v.paradas||[]),prox=par.find(p=>!p.ts),km=kmGps(v),ab=v.abastecimentos||[];
   const linha=[];linha.push(['Saída',dia(v.saida.ts)+' · '+fmt(v.saida.odo)+' km',v.saida.geo]);par.filter(p=>p.ts).forEach(p=>linha.push(['Parada: '+p.local,hora(p.ts),p.geo]));(v.checkpoints||[]).forEach(c=>linha.push([c.tipo==='destino'?'Chegada ao destino':'Checkpoint',hora(c.ts),c.geo]));ab.forEach(a=>linha.push(['Abastecimento',hora(a.ts)+' · '+fmt(a.litros)+' L'+(a.valor?' · R$ '+fmt(a.valor):''),a.geo]));if(v.voltaTs)linha.push(['Volta iniciada',hora(v.voltaTs),null]);
@@ -198,6 +211,27 @@ function telaRota(v){const par=(v.paradas||[]),prox=par.find(p=>!p.ts),km=kmGps(
     const geo=await ondeEstou(),lit=(v.abastecimentos||[]).reduce((s,a)=>s+n0(a.litros),0),val=(v.abastecimentos||[]).reduce((s,a)=>s+n0(a.valor),0);
     await muda(v,x=>{x.retorno={ts:Date.now(),odo,fotoTs:foto.ts,geo,comb:$('#rc').value,litros:lit||'',valor:val||'',obs:$('#rb').value.trim()};x.kmGps=+kmGps(x).toFixed(1);x.status='Concluída';const al=[],est=n0(x.tempoEst),dur=(Date.now()-n0(x.saida.ts))/60000;if(menor)al.push(alerta('odoMenor','retorno','Odômetro da chegada ('+fmt(odo)+' km) menor que o da saída ('+fmt(x.saida.odo)+' km).'));if(est&&dur>est*3+120)al.push(alerta('tempoExcedido','retorno','A viagem durou '+Math.floor(dur/60)+' h '+Math.round(dur%60)+' min. O estimado de ida e volta era '+Math.floor(est*2/60)+' h '+Math.round(est*2%60)+' min.'));if(al.length)x.alertas=(x.alertas||[]).concat(al)},menor?'Retorno registrado.':'Retorno registrado: '+fmt(odo-n0(v.saida.odo))+' km rodados.',b);
     const ve=S.veiculos.get(v.veiculoId);if(ve&&!menor)gravar('veiculos',Object.assign({},ve,{odometro:odo})).catch(()=>{})}}
+
+/* ---------- emergência ---------- */
+(function(){const b=$('#emg');let t=null;const solta=()=>{clearTimeout(t);t=null;b.classList.remove('seg')},aperta=e=>{e.preventDefault();if(t)return;b.classList.add('seg');t=setTimeout(()=>{solta();emergencia()},2000)};
+  b.addEventListener('pointerdown',aperta);['pointerup','pointerleave','pointercancel'].forEach(k=>b.addEventListener(k,solta));b.addEventListener('contextmenu',e=>e.preventDefault());
+  b.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat)aperta(e)});b.addEventListener('keyup',solta)})();
+function avisaEmail(id){try{sb.functions.invoke('emergencia',{body:{id}}).catch(()=>{})}catch(e){}}
+async function emergencia(){try{if(navigator.vibrate)navigator.vibrate([500,150,500])}catch(e){}const v=aberta(),id=uid(),cfg=S.config.get('geral')||{},tel=String(cfg.emergTel||'').replace(/\D/g,''),mo=S.motoristas.get(motId)||{},ts=Date.now();
+  const d=document.createElement('div');d.id='emgt';d.setAttribute('role','alertdialog');d.innerHTML='<h1 style="margin:0 0 6px;font-size:26px">EMERGÊNCIA</h1><p id="emgs" style="margin:0 0 10px;font-size:17px">Enviando o aviso para a logística…</p>'
+    +(tel?'<a class="btn pri" href="tel:+55'+esc(tel)+'">Ligar para a logística</a><a class="btn" id="emgw" target="_blank" rel="noopener" href="#">Mandar WhatsApp com o local</a>':'<p class="small">Nenhum telefone da logística cadastrado no BTLOG.</p>')
+    +'<a class="btn" href="tel:190">Ligar 190 (Polícia)</a><a class="btn" href="tel:192">Ligar 192 (SAMU)</a>'
+    +'<label class="f" for="emgm" style="color:#fff;margin-top:14px">O que está acontecendo? (opcional)</label><textarea class="i" id="emgm" rows="2" placeholder="Ex.: acidente, pane, suspeita de assalto"></textarea><button class="btn" id="emgr" type="button">Enviar recado</button><button class="btn" id="emgx" type="button" style="margin-top:22px;background:transparent;color:#fff;border:2px solid #fff">Fechar esta tela</button><p class="small" style="opacity:.85">A emergência continua aberta até a logística encerrar.</p>';
+  document.body.appendChild(d);d.querySelector('#emgx').onclick=()=>d.remove();
+  const st=x=>{const e=d.querySelector('#emgs');if(e)e.textContent=x},zap=g=>{const a=d.querySelector('#emgw');if(a)a.href='https://wa.me/55'+tel+'?text='+encodeURIComponent('EMERGÊNCIA BTLOG · '+(v?v.placa:'sem viagem aberta')+' · '+(mo.nome||EU.nome)+(g?' · Local: https://www.google.com/maps/search/?api=1&query='+g.lat+','+g.lng:' · sem localização'))};zap(null);
+  let doc={id,ts,st:'aberta',por:EU.id,porNome:EU.nome,motoristaId:motId,motoristaNome:mo.nome||EU.nome,veiculoId:v?v.veiculoId:'',placa:v?v.placa:'',viagemId:v?v.id:'',destino:v?v.destino:'',geo:null,msg:''};
+  d.querySelector('#emgr').onclick=async e=>{const b=e.currentTarget,m=d.querySelector('#emgm').value.trim();if(!m)return;b.disabled=true;doc=Object.assign({},doc,{msg:m});try{await gravar('emergencias',doc);st('Recado enviado: '+m);avisaEmail(id)}catch(er){st('Não consegui enviar o recado. Ligue pelos botões.')}b.disabled=false};
+  let ok=false;try{await gravar('emergencias',doc);ok=true;st('Aviso enviado às '+hora(ts)+'. Buscando a sua localização…')}catch(e){st('Não consegui enviar o aviso (sem internet?). Ligue agora pelos botões abaixo.')}
+  let geo=await ondeEstou();if(!geo&&v){const u=(v.trilha||[]).slice(-1)[0]||((v.checkpoints||[]).filter(c=>c.geo).slice(-1)[0]||{}).geo||v.saida.geo;if(u&&u.lat)geo={lat:u.lat,lng:u.lng,antiga:1}}
+  if(geo){doc=Object.assign({},doc,{geo});zap(geo)}
+  try{await gravar('emergencias',doc);ok=true;st('Aviso enviado às '+hora(ts)+(geo?(geo.antiga?', com a última localização conhecida.':', com a sua localização.'):', mas sem localização (GPS não respondeu).'))}catch(e){if(!ok)st('Não consegui enviar o aviso (sem internet?). Ligue agora pelos botões abaixo.')}
+  if(v&&ok)muda(v,x=>{x.checkpoints=(x.checkpoints||[]).concat([{ts,geo,tipo:'emergencia',obs:'Emergência acionada'}])});
+  if(ok)avisaEmail(id)}
 
 /* ---------- trajeto pelo GPS (só com o app aberto) ---------- */
 function iniciarTrilha(){if(trilhaW!=null||!navigator.geolocation)return;try{trilhaW=navigator.geolocation.watchPosition(p=>{const v=aberta();if(!v||p.coords.accuracy>80)return;const g={lat:+p.coords.latitude.toFixed(5),lng:+p.coords.longitude.toFixed(5),ts:Date.now()},t=(v.trilha||[]).concat(pend),u=t[t.length-1];if(u&&kmEntre(u,g)<0.3&&g.ts-u.ts<300000)return;pend.push(g);if(pend.length>=5)descarrega()},()=>{},{enableHighAccuracy:true,maximumAge:15000,timeout:30000})}catch(e){}}
