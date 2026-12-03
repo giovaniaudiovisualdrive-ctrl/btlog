@@ -689,7 +689,7 @@ const SPEC={
     {k:'placa',l:'Placa',req:1},{k:'apelido',l:'Apelido / nº da frota'},
     {k:'tipo',l:'Tipo',t:'sel',o:TIPOS_V},{k:'vinculo',l:'Vínculo',t:'sel',o:['Próprio','Parceiro','Locado']},
     {k:'bauC',l:'Baú – comprimento interno (cm)',t:'num'},{k:'bauL',l:'Baú – largura interna (cm)',t:'num'},{k:'bauA',l:'Baú – altura interna (cm)',t:'num'},
-    {k:'cargaKg',l:'Carga útil (kg)',t:'num'},{k:'vistoria',l:'Próxima vistoria / licenciamento',t:'date'},
+    {k:'cargaKg',l:'Carga útil (kg)',t:'num'},{k:'portaL',l:'Porta traseira – largura (cm)',t:'num'},{k:'portaA',l:'Porta traseira – altura (cm)',t:'num'},{k:'plataforma',l:'Tem plataforma elevatória',t:'chk'},{k:'vistoria',l:'Próxima vistoria / licenciamento',t:'date'},
     {k:'status',l:'Situação',t:'sel',o:['Disponível','Manutenção','Inativo']},{k:'odometro',l:'Odômetro atual (km)',t:'num'},{k:'obs',l:'Observações',t:'area'}]},
   almox:{t:'Item de almoxarifado',f:[{k:'nome',l:'Nome do item (ex.: Fita gaffer preta 50 mm)',req:1},{k:'categoria',l:'Categoria',t:'sel',o:['Fitas e adesivos','Abraçadeiras e fixação','Elétrica','Pilhas e baterias','Limpeza','EPI','Escritório','Outros']},{k:'unidade',l:'Unidade',t:'sel',o:['un','rolo','cx','pct','par','m','L','kg']},{k:'qtd',l:'Quantidade em estoque',t:'num'},{k:'minimo',l:'Estoque mínimo (avisa quando chegar nele)',t:'num'},{k:'ideal',l:'Estoque ideal (para sugerir a compra)',t:'num'},{k:'codigo',l:'Código de barras (opcional)'},{k:'local',l:'Onde fica (prateleira, armário)'},{k:'custo',l:'Custo por unidade (R$)',t:'num'},{k:'fornecedor',l:'Fornecedor'},{k:'obs',l:'Observações',t:'area'}]},
   ferramentas:{t:'Ferramenta',f:[{k:'nome',l:'Ferramenta (ex.: Parafusadeira 18 V)',req:1},{k:'codigo',l:'Código / patrimônio'},{k:'categoria',l:'Categoria',t:'sel',o:['Manual','Elétrica','Medição','Rigging','Informática','Outros']},{k:'marca',l:'Marca / modelo'},{k:'estado',l:'Estado',t:'sel',o:['Boa','Desgastada','Em manutenção','Extraviada']},{k:'kitId',l:'Kit',t:'ref',ref:'kits'},{k:'local',l:'Onde fica quando não está em kit'},{k:'obs',l:'Observações',t:'area'}]},
@@ -704,7 +704,7 @@ const SPEC={
     {k:'vinculo',l:'Vínculo',t:'sel',o:['CLT','Freelancer','Parceiro']},{k:'telefone',l:'Telefone / WhatsApp'},{k:'obs',l:'Observações',t:'area'}]},
   cases:{t:'Case',f:[
     {k:'nome',l:'Nome da case',req:1},{k:'c',l:'Comprimento (cm)',t:'num',req:1},{k:'l',l:'Largura (cm)',t:'num',req:1},{k:'a',l:'Altura (cm)',t:'num',req:1},
-    {k:'peso',l:'Peso cheia (kg)',t:'num'},{k:'empilha',l:'Aceita peso por cima (empilhável)',t:'chk'},{k:'girar',l:'Pode girar no piso',t:'chk'},{k:'obs',l:'Observações',t:'area'}]},
+    {k:'peso',l:'Peso cheia (kg)',t:'num'},{k:'pesoVazia',l:'Peso vazia (kg)',t:'num'},{k:'empilha',l:'Aceita peso por cima (empilhável)',t:'chk'},{k:'maxCima',l:'Quanto aguenta em cima (kg, vazio = sem limite)',t:'num'},{k:'girar',l:'Pode girar no piso',t:'chk'},{k:'deitar',l:'Pode ser deitada / tombada',t:'chk'},{k:'rodas',l:'Tem rodízios',t:'chk'},{k:'topo',l:'Só pode ir no topo (frágil)',t:'chk'},{k:'obs',l:'Observações',t:'area'}]},
   produtos:{t:'Patrimônio / produto',f:[
     {k:'codigo',l:'Código / nº patrimônio',req:1},{k:'nome',l:'Nome',req:1},{k:'categoria',l:'Categoria (pasta)'},{k:'classe',l:'Classe de controle (vazio = automática)',t:'sel',o:['Equipamento','Acessório','Cabo','Consumível']},
     {k:'sku',l:'SKU (gerado pelo Gerador de SKU)'},{k:'rfid',l:'Tag RFID (EPC) do item sem nº de série'},{k:'familia',l:'Sigla da família'},{k:'subfamilia',l:'Subfamília'},{k:'marca',l:'Marca'},{k:'modelo',l:'Modelo'},{k:'serie',l:'Nº de série'},
@@ -3104,7 +3104,7 @@ V.dados=()=>{
   drawMap();
 };
 function drawMap(){const box=$('#imap');if(!box)return;if(!IMP.rows){box.innerHTML='';return}
-  const fields=SPEC[IMP.col].f.filter(f=>!['refs','ref','chk'].includes(f.t));
+  const fields=SPEC[IMP.col].f.filter(f=>!['refs','foto'].includes(f.t));
   box.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><h2>Conferir colunas — ${esc(IMP.nome)}</h2><span class="muted">${IMP.rows.length} linhas</span></div>
   <p class="small muted">Confira qual coluna da planilha vai para cada campo. Colunas não usadas são ignoradas.</p>
   <div class="fgrid">${fields.map(f=>`<label class="f">${f.l}${f.req?' *':''}<select class="i" data-mf="${f.k}"><option value="">— não importar —</option>${IMP.head.map((h,i)=>`<option value="${i}" ${IMP.map[f.k]===i?'selected':''}>${esc(h)}</option>`).join('')}</select></label>`).join('')}</div>
@@ -3113,17 +3113,18 @@ function drawMap(){const box=$('#imap');if(!box)return;if(!IMP.rows){box.innerHT
   $$('[data-mf]').forEach(s=>s.onchange=()=>{IMP.map[s.dataset.mf]=s.value===''?undefined:+s.value});
   $('#icancel').onclick=()=>{IMP.rows=null;drawMap()};
   $('#igo').onclick=async()=>{const sp=SPEC[IMP.col];const req=sp.f.filter(f=>f.req&&!['refs','ref'].includes(f.t));const miss=req.filter(f=>IMP.map[f.k]==null);if(miss.length){toast('Escolha a coluna de: '+miss.map(f=>f.l).join(', '));return}
-    $('#igo').disabled=true;let n=0,up=0,skip=0,dupS=0,igual=0,falha=0;const catCases={};
-    for(const r of IMP.rows){const o={};fields.forEach(f=>{const i=IMP.map[f.k];if(i==null)return;let v=r[i]??'';v=String(v).trim();if(f.t==='num')v=v===''?'':n0(v);o[f.k]=v});
+    $('#igo').disabled=true;let n=0,up=0,skip=0,dupS=0,igual=0,falha=0,semRef=0;const catCases={};
+    for(const r of IMP.rows){const o={};fields.forEach(f=>{const i=IMP.map[f.k];if(i==null)return;let v=r[i]??'';v=String(v).trim();if(f.t==='num')v=v===''?'':n0(v);if(f.t==='chk'){if(v==='')return;v=/^(s|sim|x|1|true|yes|y|verdadeiro)$/i.test(v)}if(f.t==='ref'){if(v==='')return;const alvo=(S[f.ref]||[]).find(x=>[x.nome,x.placa,x.codigo,x.id].some(y=>y&&norm(y)===norm(v)));if(!alvo){semRef++;return}v=alvo.id}o[f.k]=v});
       if(req.some(f=>o[f.k]===''||o[f.k]==null)){skip++;continue}
-      if(IMP.col==='produtos'){if(o.foto&&/^https?:/i.test(o.foto)){o.fotoUrl=o.foto;o.foto=''}else if(o.foto&&!/^data:image/.test(o.foto))o.foto='';if(o.qtd==='')o.qtd=1;o.status=o.status||'Disponível';o.porCase=o.porCase||1;
-        const ex=S.produtos.find(p=>String(p.codigo)===String(o.codigo));if(ex){Object.assign(o,Object.fromEntries(Object.entries(Object.assign({},ex,o)).filter(([k,v])=>v!==''||ex[k]==null)),{id:ex.id});up++}}
-      if(IMP.col==='veiculos'){o.placa=String(o.placa).toUpperCase().replace(/\s/g,'');o.status=o.status||'Disponível';const ex=S.veiculos.find(v=>v.placa===o.placa);if(ex){o.id=ex.id;up++}}
+      if(IMP.col==='produtos'){if(o.foto&&/^https?:/i.test(o.foto)){o.fotoUrl=o.foto;o.foto=''}else if(o.foto&&!/^data:image/.test(o.foto))o.foto='';if(o.qtd==='')o.qtd=1;if(!o.porCase)delete o.porCase;if(!o.status)delete o.status;
+        const ex=S.produtos.find(p=>String(p.codigo)===String(o.codigo));if(ex){Object.assign(o,Object.fromEntries(Object.entries(Object.assign({},ex,o)).filter(([k,v])=>v!==''||ex[k]==null)),{id:ex.id});up++}o.status=o.status||'Disponível';o.porCase=o.porCase||1}
+      if(IMP.col==='veiculos'){o.placa=String(o.placa).toUpperCase().replace(/\s/g,'');const ex=S.veiculos.find(v=>v.placa===o.placa);if(ex){Object.assign(o,Object.fromEntries(Object.entries(Object.assign({},ex,o)).filter(([k,v])=>v!==''||ex[k]==null)),{id:ex.id});up++}o.status=o.status||'Disponível'}
+      if(IMP.col==='cases'){const ex=S.cases.find(c=>norm(c.nome)===norm(o.nome));if(ex){Object.assign(o,Object.fromEntries(Object.entries(Object.assign({},ex,o)).filter(([k,v])=>v!==''||ex[k]==null)),{id:ex.id});up++}}
       if(IMP.col==='unidades'){const p=S.produtos.find(x=>String(x.codigo)===String(o.produtoCodigo));if(!p){skip++;continue}o.produtoId=p.id;o.status=o.status||'Disponível';const ex=S.unidades.find(u=>norm(u.serie)===norm(o.serie));if(ex&&ex.produtoId!==p.id){skip++;dupS++;continue}if(ex){o.id=ex.id;up++}else o.id=idSerie(o.serie)}
       const ja=o.id&&get(IMP.col,o.id);if(ja&&Object.keys(o).every(k=>String(ja[k]??'')===String(o[k]??''))){n++;igual++;continue}
       try{await put(IMP.col,o,{silent:true,firme:()=>{if($('#iprog'))$('#iprog').textContent=`${n} de ${IMP.rows.length} · aguardando o limite do banco, não feche esta aba…`}});n++}catch(e){falha++;S[IMP.col]=S[IMP.col].filter(x=>x.id!==o.id||ja);if(falha>=5){toast('O banco recusou várias gravações seguidas. Importação pausada: importe o mesmo arquivo de novo daqui a alguns minutos, ele continua de onde parou.');break}}
       if(n%10===0&&$('#iprog'))$('#iprog').textContent=`${n} de ${IMP.rows.length}…`}
-    IMP.rows=null;render();toast(`${n} conferidos: ${n-igual} gravados, ${igual} já estavam iguais${falha?', '+falha+' não gravados':''}${skip?', '+skip+' linhas ignoradas':''}${dupS?' · '+dupS+' números de série já existiam em outro equipamento':''}`)};
+    IMP.rows=null;render();toast(`${n} conferidos: ${n-igual} gravados, ${igual} já estavam iguais${falha?', '+falha+' não gravados':''}${skip?', '+skip+' linhas ignoradas':''}${dupS?' · '+dupS+' números de série já existiam em outro equipamento':''}${semRef?' · '+semRef+' ligação(ões) não encontrada(s) pelo nome (ex.: case ainda não cadastrada)':''}`)};
 }
 
 /* ================= PERFIS DE ACESSO (montados pelo administrador) ================= */
