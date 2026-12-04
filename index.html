@@ -817,11 +817,29 @@ function wmDados(el){return el&&{img:el.dataset.wmi||'',txt:el.dataset.wmt||'',o
 /* na tela, mostra a marca no centro de cada folha A4 (largura útil 194 mm de 210) */
 function wmTela(raiz){(raiz||document).querySelectorAll('.ose-wm[data-wmo]').forEach(async el=>{const u=await wmPNG(wmDados(el));if(!u||!el.isConnected)return;
   el.classList.add('pg');el.style.backgroundImage=`url(${u})`;el.style.backgroundSize=`${210/194*100}% auto`;const w=el.clientWidth||760;el.style.backgroundPosition=`center ${-(8/194)*w}px`})}
+/* quebra de página: nenhuma linha cortada entre folhas; título (faixa/cabeçalho) nunca sozinho no pé da folha — vai junto com as linhas de baixo;
+   nas continuações repete o cabeçalho da seção; bloco marcado .kt (anotações + assinaturas) fica inteiro numa folha se couber */
+function paginar(raiz,H){const t0=()=>raiz.getBoundingClientRect().top,y=el=>{const r=el.getBoundingClientRect(),t=t0();return [r.top-t,r.bottom-t]};
+  const tit=tr=>tr.cells.length&&[...tr.cells].every(td=>td.tagName==='TH'||/\b(band|hdr|sub)\b/.test(td.className));
+  let pg=1,n=0;
+  for(const tab of [...raiz.querySelectorAll('table')].filter(t=>!t.parentElement.closest('table'))){
+    const rows=[...tab.rows];if(!rows.length)continue;const cols=Math.max(...rows.map(r=>[...r.cells].reduce((s,c)=>s+(c.colSpan||1),0)));let cab=[];
+    const esp=(tr,h)=>{const s=document.createElement('tr');s.className='pgsp';s.innerHTML=`<td colspan="${cols}" style="height:${Math.max(0,h)}px;padding:0;border:0;background:transparent;line-height:0;font-size:0"></td>`;tr.parentNode.insertBefore(s,tr)};
+    for(let i=0;i<rows.length;i++){const tr=rows[i];let [a,b]=y(tr);while(a>=pg*H-.5)pg++;
+      let fim=b,grupo=false;
+      if(tit(tr)){let j=i;while(j+1<rows.length&&tit(rows[j+1]))j++;fim=y(rows[Math.min(rows.length-1,j+3)])[1];grupo=true;
+        const g=rows.slice(i,j+1);cab=g.some(r=>[...r.cells].some(c=>c.tagName==='TH'||/\bhdr\b/.test(c.className)))?g:[]}
+      if(tr.classList.contains('kt')){const f2=y(rows[rows.length-1])[1];if(f2-a<=H-2)fim=f2}
+      if(fim>pg*H-1&&a>(pg-1)*H+2){esp(tr,pg*H-a);n++;pg++;
+        if(!grupo&&cab.length)cab.forEach(c=>{const k=c.cloneNode(true);k.querySelectorAll('.band').forEach(x=>x.textContent+=' (continuação)');tr.parentNode.insertBefore(k,tr)})}
+      if(grupo&&tit(tr)){while(i+1<rows.length&&tit(rows[i+1]))i++}}}
+  return n}
 async function pdfBlob(html,css,o={}){const lib=await pdfLib();const box=document.createElement('div');
   box.style.cssText=`position:fixed;left:-12000px;top:0;width:${o.paisagem?1080:760}px;background:#fff;color:#111;z-index:-1`;box.innerHTML=`<style>${css||''}</style>${html}`;document.body.appendChild(box);
   try{await Promise.all([...box.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
+    {const el=box.lastElementChild&&box.children.length===2?box.lastElementChild:box,W=o.paisagem?1080:760;paginar(el,o.paisagem?W*192/281:W*279/194)}
     const wm=box.querySelector('.ose-wm[data-wmo]'),wmD=wmDados(wm),wmU=wm?await wmPNG(wmD):'';if(wmU)box.querySelectorAll('.ose-wm').forEach(x=>x.remove());
-    const job=lib().set({margin:[8,8,10,8],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','.sig','figure']}}).from(box.lastElementChild&&box.children.length===2?box.lastElementChild:box);
+    const job=lib().set({margin:[8,8,10,8],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:['css','legacy'],avoid:['.sig','figure']}}).from(box.lastElementChild&&box.children.length===2?box.lastElementChild:box);
     if(!wmU)return await job.outputPdf('blob');
     const pdf=await job.toPdf().get('pdf'),n=pdf.internal.getNumberOfPages(),pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
     for(let i=1;i<=n;i++){pdf.setPage(i);pdf.addImage(wmU,'PNG',0,0,pw,ph,'marca','FAST')}
@@ -3947,7 +3965,7 @@ const OSE_CSS=`.osep{background:#fff;color:#111;font-family:Arial,Helvetica,sans
 .osep .ose-cab.esq{justify-content:flex-start}.osep .ose-cab.dir{flex-direction:row-reverse;justify-content:flex-start}.osep .ose-cab.cen{flex-direction:column;gap:4px}
 .osep .ose-cab .tx{flex:1;text-align:center}.osep .ose-cab.cen .tx{flex:none}
 .osep .ose-emp{font-size:10px;font-weight:400;color:#555;margin-top:2px;white-space:pre-line}
-@media print{.osep .ose-wm{position:fixed}}
+@media print{.osep .ose-wm{position:fixed}.osep tr{break-inside:avoid;page-break-inside:avoid}body.imprimindo.pagA4{margin:0}body.imprimindo.pagA4 #printarea .osep{width:194mm}}
 .osep .sub{text-align:center;font-weight:700;font-size:13px;background:var(--ose-sub,#f1f3f6)}
 .osep .lab{background:var(--ose-rot,#dfe6ef);font-weight:700;white-space:nowrap;width:1%}
 .osep .band{background:var(--ose-faixa,#1f3b63);color:var(--ose-faixa-t,#fff);font-weight:700;text-align:center;font-size:12.5px;letter-spacing:.06em}
@@ -3999,13 +4017,14 @@ function oseHTML(e,cfgX){const P=cfgX||oseP();
   ${P.com!==false&&(cm.dataEvento||cm.horario||cm.pax||cm.responsavel)?`<tr>${C('Data do evento',cm.dataEvento)}${C('Horário do evento',cm.horario)}${C('Pax',cm.pax,2)}</tr>${cm.responsavel||cm.cel?`<tr>${C('Responsável no evento',[cm.responsavel,cm.cel].filter(Boolean).join(' · '),3)}${C('E-mail',cm.email,2)}</tr>`:''}`:''}
   <tr>${C('Status geral',o.statusGeral||String(e.status||'').toUpperCase(),3)}${C('Retorno previsto',e.retornoPrevisto?fDT(e.retornoPrevisto):'',2)}</tr>
   ${secs.length?secs.map(sec).join(''):'<tr><td colspan="7" style="text-align:center;padding:14px">Nenhum equipamento lançado na OSE.</td></tr>'}
-  ${n0(P.anot)>0?'<tr><td colspan="7" class="band">ANOTAÇÕES DO DEPÓSITO / ADICIONAIS</td></tr>':''}
+  ${n0(P.anot)>0?'<tr class="kt"><td colspan="7" class="band">ANOTAÇÕES DO DEPÓSITO / ADICIONAIS</td></tr>':''}
   ${Array.from({length:Math.min(12,Math.max(0,n0(P.anot)))},()=>'<tr><td>&nbsp;</td><td colspan="3"></td><td></td><td class="ck">☐</td><td class="ck">☐</td></tr>').join('')}
   ${P.assin!==false?'<tr><td colspan="2" class="sig">Separado por</td><td colspan="2" class="sig">Conferido na saída</td><td class="sig">Motorista</td><td colspan="2" class="sig">Recebido no retorno</td></tr>':''}
   </table><div class="emit">Emitido em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})} · ${esc(P.empresa||sisNome())}</div></div>`}
 function pdfOSE(e){return baixarPDF(`OSE_${e.numero||e.id}_${String(e.nome||'').replace(/[^\w]+/g,'_').slice(0,40)}`,`<div class="osep">${oseHTML(e)}</div>`,OSE_CSS)}
-function imprimirOSE(e){if(!window.BTLOG_PROPRIO&&!ME.local)return pdfOSE(e);let pa=$('#printarea');if(!pa){pa=document.createElement('div');pa.id='printarea';document.body.appendChild(pa)}pa.innerHTML=`<div class="osep">${oseHTML(e)}</div>`;
-  document.body.classList.add('imprimindo');const fim=()=>{document.body.classList.remove('imprimindo');window.removeEventListener('afterprint',fim)};window.addEventListener('afterprint',fim);
+function imprimirOSE(e){if(!window.BTLOG_PROPRIO&&!ME.local)return pdfOSE(e);let pa=$('#printarea');if(!pa){pa=document.createElement('div');pa.id='printarea';document.body.appendChild(pa)}const bx=document.createElement('div');bx.style.cssText='position:fixed;left:-12000px;top:0;width:194mm;background:#fff';bx.innerHTML=`<style>${OSE_CSS}</style><div class="osep">${oseHTML(e)}</div>`;document.body.appendChild(bx);
+  const W=bx.getBoundingClientRect().width;paginar(bx.lastElementChild,W*281/194);pa.innerHTML=bx.lastElementChild.outerHTML;bx.remove();
+  document.body.classList.add('imprimindo','pagA4');const fim=()=>{document.body.classList.remove('imprimindo','pagA4');window.removeEventListener('afterprint',fim)};window.addEventListener('afterprint',fim);
   try{window.print()}catch(x){fim();pdfOSE(e)}}
 function baixarOSE(e){baixar(`OSE_${e.numero||e.id}.html`,`<!doctype html><html><head><meta charset="utf-8"><title>OSE ${esc(e.numero||'')}</title><style>body{margin:8mm}@page{size:A4;margin:8mm}${OSE_CSS}</style></head><body><div class="osep">${oseHTML(e)}</div><script>window.onload=()=>window.print()<\/script></body></html>`)}
 const OSEV={aba:'folha',sec:'',foco:''};
