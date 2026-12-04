@@ -859,6 +859,8 @@ function folhasDe(raiz,H){const t0=raiz.getBoundingClientRect().top,pgDe=el=>Mat
   const out=[];for(let k=0;k<N;k++){const c=raiz.cloneNode(true);c.querySelectorAll('.pgsp').forEach(x=>x.remove());c.querySelectorAll('[data-pgk]').forEach(x=>{if(x.dataset.pgk!==String(k))x.remove();else x.removeAttribute('data-pgk')});
     c.querySelectorAll('table').forEach(t=>{if(!t.rows.length)t.remove()});if(k>0)c.querySelectorAll('.ose-wm').forEach(x=>x.remove());if(c.textContent.trim())out.push(c)}
   raiz.querySelectorAll('[data-pgk]').forEach(x=>x.removeAttribute('data-pgk'));return out}
+/* a captura da folha precisa ignorar a rolagem e a barra de rolagem da tela; sem isso a imagem sai deslocada e cortada no PDF */
+const pdfTela=()=>({scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false,scrollX:0,scrollY:0,windowWidth:document.documentElement.clientWidth,windowHeight:document.documentElement.clientHeight});
 async function pdfBlob(html,css,o={}){const lib=await pdfLib();const box=document.createElement('div');
   box.style.cssText=`position:fixed;left:-12000px;top:0;width:${o.paisagem?1080:760}px;background:#fff;color:#111;z-index:-1`;box.innerHTML=`<style>${css||''}</style>${html}`;document.body.appendChild(box);
   try{await Promise.all([...box.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
@@ -868,12 +870,12 @@ async function pdfBlob(html,css,o={}){const lib=await pdfLib();const box=documen
     {const el=box.lastElementChild&&box.children.length===2?box.lastElementChild:box,W=o.paisagem?1080:760;paginar(el,o.folhas?Hf-8:W*M.ih/M.iw,{forcar:new Set(o.quebras||[]),topo:o.topo})}
     const wm=box.querySelector('.ose-wm[data-wmo]'),wmD=wmDados(wm),wmU=wm?await wmPNG(wmD):'';if(wmU)box.querySelectorAll('.ose-wm').forEach(x=>x.remove());
     if(o.folhas){const raiz=box.lastElementChild,pgs=folhasDe(raiz,Hf-8);raiz.style.display='none';pgs.forEach(p=>{p.style.width=Wf.toFixed(2)+'px';p.style.maxHeight=Math.floor(Hf-3)+'px';p.style.overflow='hidden';box.appendChild(p)});
-      const opt={margin:[M.t,M.l,M.b,M.r],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:[]}};
+      const opt={margin:[M.t,M.l,M.b,M.r],image:{type:'jpeg',quality:.95},html2canvas:pdfTela(),jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:[]}};
       let w=lib().set(opt).from(pgs[0]).toPdf();for(const pg of pgs.slice(1))w=w.get('pdf').then(d=>{d.addPage()}).from(pg).toContainer().toCanvas().toPdf();
       const pdf=await w.get('pdf'),n=pdf.internal.getNumberOfPages(),pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
       if(wmU)for(let i=1;i<=n;i++){pdf.setPage(i);pdf.addImage(wmU,'PNG',0,0,pw,ph,'marca','FAST')}
       return pdf.output('blob')}
-    const job=lib().set({margin:[M.t,M.l,M.b,M.r],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:['css','legacy'],avoid:['.sig','figure']}}).from(box.lastElementChild&&box.children.length===2?box.lastElementChild:box);
+    const job=lib().set({margin:[M.t,M.l,M.b,M.r],image:{type:'jpeg',quality:.95},html2canvas:pdfTela(),jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:['css','legacy'],avoid:['.sig','figure']}}).from(box.lastElementChild&&box.children.length===2?box.lastElementChild:box);
     if(!wmU)return await job.outputPdf('blob');
     const pdf=await job.toPdf().get('pdf'),n=pdf.internal.getNumberOfPages(),pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
     for(let i=1;i<=n;i++){pdf.setPage(i);pdf.addImage(wmU,'PNG',0,0,pw,ph,'marca','FAST')}
