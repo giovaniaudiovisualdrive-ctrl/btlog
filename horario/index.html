@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.json?v=2">
+<meta name="theme-color" content="#121214">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BTLOG Horário">
+<link rel="icon" href="icon-192.png?v=2">
+<link rel="apple-touch-icon" href="icon-180.png?v=2">
+<title>BTLOG Horário</title>
+<style>
+:root{--bg:#101114;--card:#1a1c21;--line:#2c2f37;--fg:#f2f2f2;--mut:#a9adb8;--acc:#e5484d;--ok:#2fb36d;--okbg:#12301f;--warn:#e0a52b;--warnbg:#3a2c0d;--bad:#ff6b70;--badbg:#3b1618;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{min-height:100dvh;padding:env(safe-area-inset-top,0px) max(14px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+[hidden]{display:none!important}
+.wrap{max-width:560px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px;padding:12px 0 10px}
+header h1{font-size:19px;margin:0;flex:1;letter-spacing:.3px}
+header h1 small{display:block;font-size:12px;font-weight:400;color:var(--mut);letter-spacing:0}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:11px;padding:11px 14px;min-height:46px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn.big{width:100%;font-size:18px;padding:16px;min-height:60px}
+.btn.sm{min-height:38px;padding:7px 11px;font-size:14px}
+.btn:disabled{opacity:.55}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+label.f{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+.i{width:100%;padding:12px;border-radius:10px;border:1px solid #3a3e48;background:var(--bg);font-size:16px;min-height:48px}
+.i:focus,.btn:focus-visible,.modo button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.modo{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}
+.modo button{border:1px solid var(--line);background:var(--card);border-radius:11px;padding:12px 8px;min-height:52px;font-size:15px}
+.modo button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.row{display:flex;gap:8px;align-items:center}
+.row .i{flex:1;min-width:0}
+.msg{border-radius:12px;padding:13px 14px;margin:10px 0;border:1px solid var(--line)}
+.msg.ok{background:var(--okbg);border-color:#1f5a3a}.msg.warn{background:var(--warnbg);border-color:#6a5113}.msg.bad{background:var(--badbg);border-color:#6c2529}
+.msg b.t{font-size:18px;display:block;overflow-wrap:anywhere}
+.small{font-size:13px}.mut{color:var(--mut)}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0 0;font-size:14px}
+dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}
+#ckh{position:fixed;inset:0;z-index:52;background:#92400e;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:12px;text-align:center;padding:max(20px,env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px))}
+#ckh b{font-size:30px}
+#ckh span{font-size:17px}
+#ckh .btn{width:100%;min-height:72px;font-size:20px}
+#ckh #ckhx{min-height:48px;font-size:15px;background:transparent;color:#fff;border:2px solid #fff}
+#ckt{position:fixed;left:0;right:0;top:0;z-index:55;background:#b45309;color:#fff;padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 14px max(16px,env(safe-area-inset-left,0px));box-shadow:0 6px 18px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:6px}
+#ckt b{font-size:19px}
+#ckt .btn{width:100%;margin-top:4px}
+#emg{position:fixed;left:max(14px,env(safe-area-inset-left,0px));right:max(14px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;height:64px;border:0;border-radius:14px;background:#b00020;color:#fff;font:800 19px system-ui,sans-serif;letter-spacing:.06em;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 6px 18px rgba(0,0,0,.45);max-width:560px;margin:0 auto}
+#emg span{display:block;font:500 12px system-ui,sans-serif;letter-spacing:0;opacity:.9}
+#emg i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.35);pointer-events:none}
+#emg.seg i{width:100%;transition:width 2s linear}
+#emgt{position:fixed;inset:0;z-index:60;background:#7a0016;color:#fff;overflow:auto;padding:calc(18px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#emgt .btn{width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:56px;font-size:17px}
+#emgt textarea{width:100%;margin-top:6px}
+#cam{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column}
+#camv{flex:1;min-height:0;position:relative;overflow:hidden}
+#camv video{width:100%!important;height:100%!important;object-fit:cover}
+#camr{position:absolute;left:0;right:0;top:env(safe-area-inset-top,0px);padding:10px 14px;z-index:2}
+#camr .msg{margin:0;background-color:rgba(16,17,20,.92)}
+#camb{display:flex;gap:8px;padding:10px max(12px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));background:#0b0b0d}
+#camb .btn{flex:1}
+.mira{position:absolute;left:8%;right:8%;top:50%;height:2px;background:rgba(229,72,77,.9);box-shadow:0 0 12px rgba(229,72,77,.9);z-index:1;pointer-events:none}
+ul.hist{list-style:none;margin:0;padding:0}
+ul.hist li{display:flex;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+ul.hist li:first-child{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--mut)}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+a{color:#cfd3dc}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px;color:var(--mut)}
+details summary{cursor:pointer;min-height:30px}details[open] summary{margin-bottom:4px}textarea.i{min-height:0;resize:vertical}
+
+.grande{width:100%;min-height:84px;font-size:22px;font-weight:800}
+.est{font-size:20px;font-weight:800;margin:0 0 4px}
+.lin{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid rgba(128,128,128,.25)}
+.lin:first-child{border-top:0}
+#esc{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column}
+#escv{flex:1;min-height:0;position:relative;overflow:hidden}
+#escv video{width:100%!important;height:100%!important;object-fit:cover}
+#escm{position:absolute;left:0;right:0;top:env(safe-area-inset-top,0px);padding:10px 14px;z-index:2}
+#escb{padding:10px max(12px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));background:#0b0b0d}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+<script src="../atualiza.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>BTLOG Horário<small id="quem">&nbsp;</small></h1><button class="btn sm" id="bsair" hidden>Sair</button></header>
+  <form class="card" id="login" hidden novalidate>
+    <p class="mut" style="margin:0 0 4px">Entre com a mesma conta do BTLOG.</p>
+    <label class="f" for="le">E-mail</label><input class="i" id="le" type="email" autocomplete="username" inputmode="email" required>
+    <label class="f" for="ls">Senha</label><input class="i" id="ls" type="password" autocomplete="current-password" required>
+    <button class="btn pri big" id="lb" style="margin-top:14px" type="submit">Entrar</button>
+    <div class="msg bad" id="lm" role="alert" hidden></div>
+    <p class="small" style="margin:12px 0 0"><a href="../">Esqueci a senha / criar conta (abre o sistema completo)</a></p>
+  </form>
+  <div class="card" id="espera" hidden><p style="margin:0" id="esperat">Carregando…</p></div>
+  <main id="app" hidden></main>
+  <div id="aviso" aria-live="assertive"></div>
+</div>
+<script>
+(function(){'use strict';
+const URL_SB='https://stsqoukejyeodtydxycg.supabase.co',KEY_SB='sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m';
+const sb=window.supabase.createClient(URL_SB,KEY_SB,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'implicit'}});
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n0=v=>{const n=Number(v);return isFinite(n)?n:0},pad=n=>String(n).padStart(2,'0');
+const diaSP=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(t));
+const durTxt=ms=>{const m=Math.max(0,Math.round(ms/60000));return Math.floor(m/60)+' h '+pad(m%60)+' min'};
+const EU={id:'',nome:'',papel:'',pessoaId:'',pessoa:null};
+let CFG={},PROG=null,PONTO=new Map(),tick=null,leitor=null,ocup=false;
+
+const erroPt=e=>{const m=String(e&&e.message||e||'');if(/Invalid login/i.test(m))return 'E-mail ou senha incorretos.';if(/Email not confirmed/i.test(m))return 'Confirme o seu e-mail antes de entrar.';if(/rate limit|too many/i.test(m))return 'Muitas tentativas. Aguarde alguns minutos.';if(/fetch|network|load failed/i.test(m))return 'Sem conexão com o servidor. Verifique a internet e tente de novo.';return 'Não foi possível concluir: '+m};
+const ERR={sem_pessoa:'O seu usuário ainda não está ligado a um funcionário ou motorista. Peça ao administrador para vincular em Usuários e acessos.',qr_invalido:'Este não é o QR Code de horário do BTLOG. Leia o código que está na tela do computador da empresa.',qr_vencido:'O QR Code já trocou. Aponte de novo para a tela.',qr_desligado:'O check-in por QR Code está desligado. Use a localização.',gps_desligado:'O check-in por localização está desligado. Use o QR Code.',sem_local:'A administração ainda não cadastrou o local da empresa. Use o QR Code.',sem_gps:'Não consegui pegar a sua localização. Permita a localização para este app e tente de novo, ou use o QR Code.',ja_aberto:'Você já tem um check-in aberto. Faça o check-out primeiro.',sem_entrada:'Você não tem check-in aberto. Faça o check-in primeiro.',ja_rodando:'Já existe uma atividade em andamento. Encerre antes de começar outra.',sem_atividade:'Nenhuma atividade em andamento.',sem_permissao:'O seu acesso não está liberado.',login:'Sua sessão venceu. Saia e entre de novo.'};
+function tela(qual,txt){['login','espera','app'].forEach(k=>$('#'+k).hidden=k!==qual);if(qual==='espera')$('#esperat').textContent=txt||'Carregando…';$('#bsair').hidden=qual==='login'}
+function aviso(tipo,txt,fica){const a=$('#aviso');a.innerHTML='<div class="msg '+tipo+'" role="status">'+esc(txt)+'</div>';clearTimeout(aviso.t);if(!fica)aviso.t=setTimeout(()=>a.innerHTML='',7000);a.scrollIntoView({block:'nearest'})}
+$('#login').onsubmit=async ev=>{ev.preventDefault();const m=$('#lm');m.hidden=true;const email=$('#le').value.trim(),senha=$('#ls').value;if(!email||!senha){m.textContent='Digite o e-mail e a senha.';m.hidden=false;return}
+  $('#lb').disabled=true;const r=await sb.auth.signInWithPassword({email,password:senha}).catch(e=>({error:e}));$('#lb').disabled=false;if(r.error){m.textContent=erroPt(r.error);m.hidden=false;return}$('#ls').value='';entrar(r.data.session)};
+$('#bsair').onclick=async()=>{try{await sb.auth.signOut()}catch(e){}location.reload()};
+
+async function doc(col,id){const r=await sb.from('docs').select('data').eq('col',col).eq('id',id).eq('deleted',false).maybeSingle();if(r.error)throw r.error;return r.data?Object.assign({},r.data.data,{id}):null}
+async function carregar(){const hoje=diaSP(Date.now()),dias=[...Array(8)].map((_,i)=>diaSP(Date.now()-i*86400000));
+  const [g,pr,pt]=await Promise.all([doc('config','geral'),doc('escala','prog_'+hoje),sb.from('docs').select('id,data').eq('col','ponto').eq('deleted',false).in('id',dias.map(d=>EU.pessoaId+'_'+d))]);
+  if(pt.error)throw pt.error;CFG=(g&&g.hr)||{};PROG=pr;PONTO=new Map((pt.data||[]).map(x=>[x.data.data,x.data]))}
+async function chama(b){let r;try{r=await sb.functions.invoke('horario',{body:b})}catch(e){return {error:'rede'}}let d=r.data;if(r.error){try{d=await r.error.context.json()}catch(e){d={error:'rede'}}}return d||{error:'rede'}}
+function ondeEstou(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);const t=setTimeout(()=>res(null),15000);navigator.geolocation.getCurrentPosition(p=>{clearTimeout(t);res({lat:p.coords.latitude,lng:p.coords.longitude,prec:p.coords.accuracy})},()=>{clearTimeout(t);res(null)},{enableHighAccuracy:true,timeout:14000,maximumAge:0})}catch(e){res(null)}})}
+
+async function entrar(s){if(!s)return tela('login');tela('espera','Carregando…');
+  try{const u=await sb.from('usuarios').select('nome,papel,pessoa_id,bloqueado').eq('user_id',s.user.id).maybeSingle();if(u.error)throw u.error;
+    if(!u.data||!u.data.papel||u.data.bloqueado){tela('espera','O seu acesso ainda não foi liberado pelo administrador.');return}
+    EU.id=s.user.id;EU.nome=u.data.nome||s.user.email;EU.papel=u.data.papel;EU.pessoaId=u.data.pessoa_id||'';$('#quem').textContent=EU.nome;
+    if(EU.pessoaId){const a=await Promise.all([doc('funcionarios',EU.pessoaId),doc('motoristas',EU.pessoaId),doc('equipe',EU.pessoaId)]);EU.pessoa=a[0]||a[1]||a[2]}
+    if(!EU.pessoaId){tela('app');$('#app').innerHTML='<div class="card"><div class="msg warn">'+esc(ERR.sem_pessoa)+'</div></div>';return}
+    await carregar();tela('app');desenha();clearInterval(tick);tick=setInterval(()=>{if(!document.hidden&&!ocup&&!leitor)relogio()},30000)}
+  catch(e){tela('espera',erroPt(e)+' Recarregue a página para tentar de novo.')}}
+
+/* ---------- estado do dia ---------- */
+function abertoEm(d){if(!d)return null;let e=null;(d.marcas||[]).slice().sort((a,b)=>a.ts-b.ts).forEach(m=>{e=m.t==='E'?m:null});return e}
+function estado(){const hoje=diaSP(Date.now()),ontem=diaSP(Date.now()-86400000),dh=PONTO.get(hoje),doo=PONTO.get(ontem);let ent=abertoEm(dh),d=dh;if(!ent){const eo=abertoEm(doo);if(eo&&Date.now()-eo.ts<18*3600000){ent=eo;d=doo}}
+  return {ent,doc:ent?d:dh,rod:ent?((d.ativ||[]).find(a=>!a.fim)||null):null}}
+function minhas(){return ((PROG&&PROG.ativs)||[]).filter(a=>!(a.pessoas||[]).length||a.pessoas.includes(EU.pessoaId))}
+function totalDia(d){let min=0,ab=null;(d.marcas||[]).slice().sort((a,b)=>a.ts-b.ts).forEach(m=>{if(m.t==='E'){if(ab==null)ab=m.ts}else if(ab!=null){min+=m.ts-ab;ab=null}});if(ab!=null)min+=Date.now()-ab;return min}
+const viaTxt=m=>m.via==='qr'?'QR Code':m.via==='gps'?'localização'+(m.dist!=null?' ('+m.dist+' m)':''):'lançado no sistema';
+
+function desenha(){const E=estado(),P=PROG||{},at=minhas(),qr=CFG.qr!==false,gps=CFG.gps!==false&&n0(CFG.lat)&&n0(CFG.lng);
+  let h='<div class="card"><p class="est">'+(E.ent?'Trabalhando desde '+esc(E.ent.h):'Fora do horário')+'</p><p class="mut small" style="margin:0 0 12px">'+(E.ent?'Check-in por '+esc(viaTxt(E.ent))+' · <span id="dec">'+durTxt(Date.now()-E.ent.ts)+'</span>':new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'}))+'</p>'
+    +'<button class="btn pri grande" id="bmar">'+(E.ent?'Check-out (saída)':'Check-in (entrada)')+'</button><div id="como" hidden style="margin-top:10px">'
+    +(qr?'<button class="btn big" id="bqr" style="width:100%;margin-bottom:8px">Ler o QR Code na tela da empresa</button>':'')+(gps?'<button class="btn big" id="bgps" style="width:100%">Usar a minha localização</button>':'')
+    +(!qr&&!gps?'<div class="msg warn">A administração ainda não ligou nenhuma forma de check-in.</div>':'')+'</div></div>';
+  h+='<div class="card"><b>Programação de hoje</b>'+(PROG?'<div style="margin-top:6px">'
+    +(P.entrada||P.saida?'<div class="lin"><span>Horário</span><b>'+esc(P.entrada||'?')+' às '+esc(P.saida||'?')+(n0(P.horas)?' · '+n0(P.horas)+' h':'')+'</b></div>':(n0(P.horas)?'<div class="lin"><span>Horas de trabalho</span><b>'+n0(P.horas)+' h</b></div>':''))
+    +'<div class="lin"><span>Janta</span><b>'+(P.janta&&P.janta.on?'Sim'+(P.janta.ini?' · '+esc(P.janta.ini)+(P.janta.fim?' às '+esc(P.janta.fim):''):''):'Não')+'</b></div>'
+    +at.map(a=>'<div class="lin"><span>'+esc(a.tipo)+(a.obs?'<br><span class="small mut">'+esc(a.obs)+'</span>':'')+'</span><b>'+esc(a.ini||'?')+(a.fim?' às '+esc(a.fim):'')+'</b></div>').join('')
+    +(P.obs?'<p class="small" style="margin:8px 0 0">'+esc(P.obs)+'</p>':'')+'</div>':'<p class="mut small" style="margin:6px 0 0">Nada programado pela administração para hoje.</p>')+'</div>';
+  if(E.ent){const feitos=((E.doc.ativ)||[]).filter(a=>a.fim);
+    h+='<div class="card"><b>Carregamento e descarga</b>'+(E.rod?'<p class="est" style="margin-top:8px">'+esc(E.rod.tipo)+' em andamento</p><p class="mut small" style="margin:0 0 10px">Desde '+esc(E.rod.iniH)+' · <span id="dat">'+durTxt(Date.now()-E.rod.ini)+'</span></p><button class="btn pri big" id="bfim" style="width:100%">Encerrar '+esc(E.rod.tipo.toLowerCase())+'</button>'
+      :'<div style="margin-top:8px">'+at.map(a=>'<button class="btn big" data-ini="'+esc(a.tipo)+'" data-pg="'+esc(a.id||'')+'" style="width:100%;margin-bottom:8px">Iniciar '+esc(a.tipo.toLowerCase())+' programado ('+esc(a.ini||'?')+(a.fim?' às '+esc(a.fim):'')+')</button>').join('')
+        +'<div style="display:flex;gap:8px"><button class="btn" data-ini="Carregamento" style="flex:1">Iniciar carregamento</button><button class="btn" data-ini="Descarga" style="flex:1">Iniciar descarga</button></div></div>')
+      +(feitos.length?'<div style="margin-top:10px">'+feitos.map(a=>'<div class="lin small"><span>'+esc(a.tipo)+(a.auto?' (encerrado no check-out)':'')+'</span><span>'+esc(a.iniH)+' às '+esc(a.fimH)+' · '+durTxt(a.fim-a.ini)+'</span></div>').join('')+'</div>':'')+'</div>'}
+  const dias=[...PONTO.values()].sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  h+='<div class="card"><b>Meus últimos dias</b>'+(dias.length?'<div style="margin-top:6px">'+dias.map(d=>{const ms=(d.marcas||[]).slice().sort((a,b)=>a.ts-b.ts);return '<div class="lin small"><span><b>'+esc(d.data.split('-').reverse().slice(0,2).join('/'))+'</b> '+ms.map(m=>(m.t==='E'?'entrada ':'saída ')+esc(m.h)).join(' · ')+((d.ativ||[]).length?'<br><span class="mut">'+d.ativ.map(a=>esc(a.tipo)+' '+esc(a.iniH)+(a.fimH?'–'+esc(a.fimH):'…')).join(' · ')+'</span>':'')+'</span><b>'+durTxt(totalDia(d))+'</b></div>'}).join('')+'</div>':'<p class="mut small" style="margin:6px 0 0">Nenhum registro ainda.</p>')+'</div>';
+  $('#app').innerHTML=h;
+  $('#bmar').onclick=()=>{const c=$('#como');if(qr&&!gps)return abrirQR(E.ent?'S':'E');if(gps&&!qr)return porGps(E.ent?'S':'E');c.hidden=!c.hidden};
+  if($('#bqr'))$('#bqr').onclick=()=>abrirQR(E.ent?'S':'E');if($('#bgps'))$('#bgps').onclick=()=>porGps(E.ent?'S':'E');
+  $$('[data-ini]').forEach(b=>b.onclick=()=>ativ({op:'ini',tipo:b.dataset.ini,progId:b.dataset.pg||''},b));if($('#bfim'))$('#bfim').onclick=e=>ativ({op:'fim'},e.currentTarget)}
+function relogio(){const E=estado();if($('#dec')&&E.ent)$('#dec').textContent=durTxt(Date.now()-E.ent.ts);if($('#dat')&&E.rod)$('#dat').textContent=durTxt(Date.now()-E.rod.ini)}
+function guardaDoc(d){if(d&&d.data)PONTO.set(d.data,d)}
+function falha(d){const e=d.error;aviso('bad',e==='fora'?'Você está a '+d.dist+' m da empresa (o limite é '+d.raio+' m). Chegue mais perto ou leia o QR Code.':e==='gps_fraco'?'O sinal de localização está fraco (precisão de '+d.prec+' m). Vá para um lugar aberto ou leia o QR Code.':ERR[e]||'Não consegui registrar. Confira a internet e tente de novo.',true)}
+async function marcar(b){ocup=true;const d=await chama(Object.assign({acao:'marcar'},b));ocup=false;if(d.error){falha(d);return false}guardaDoc(d.doc);desenha();aviso('ok',(b.t==='E'?'Check-in':'Check-out')+' registrado às '+d.h+'.');try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}return true}
+async function porGps(t){const b=$('#bgps')||$('#bmar');b.disabled=true;const txt=b.textContent;b.textContent='Pegando a localização…';const g=await ondeEstou();b.disabled=false;b.textContent=txt;if(!g)return falha({error:'sem_gps'});marcar({t,via:'gps',lat:g.lat,lng:g.lng,prec:g.prec})}
+async function ativ(b,btn){if(btn)btn.disabled=true;ocup=true;const d=await chama(Object.assign({acao:'ativ'},b));ocup=false;if(d.error){if(btn)btn.disabled=false;return falha(d)}guardaDoc(d.doc);desenha();aviso('ok',b.op==='fim'?'Atividade encerrada às '+d.h+'.':b.tipo+' iniciado às '+d.h+'.')}
+
+/* ---------- leitor do QR Code ---------- */
+async function abrirQR(t){if(!window.Html5Qrcode)return aviso('warn','O leitor de câmera não carregou. Verifique a internet e recarregue, ou use a localização.',true);
+  const d=document.createElement('div');d.id='esc';d.innerHTML='<div id="escv"><div id="escq" style="width:100%;height:100%"></div><div id="escm"><div class="msg">Aponte para o QR Code na tela do computador da empresa.</div></div></div><div id="escb"><button class="btn big" id="escx" style="width:100%">Cancelar</button></div>';document.body.appendChild(d);
+  const fecha=async()=>{const l=leitor;leitor=null;if(l){try{await l.stop()}catch(e){}try{l.clear()}catch(e){}}d.remove()};d.querySelector('#escx').onclick=fecha;let lendo=false;
+  try{leitor=new Html5Qrcode('escq',{formatsToSupport:[window.Html5QrcodeSupportedFormats.QR_CODE],useBarCodeDetectorIfSupported:true,verbose:false});
+    await leitor.start({facingMode:'environment'},{fps:10,qrbox:(w,h)=>{const s=Math.floor(Math.min(w,h)*.8);return {width:s,height:s}},disableFlip:true},async txt=>{if(lendo)return;if(!/^BTLOG-HR:/.test(txt)){d.querySelector('#escm').innerHTML='<div class="msg warn">Este não é o QR Code de horário. Aponte para a tela do computador da empresa.</div>';return}lendo=true;await fecha();marcar({t,via:'qr',token:txt})},()=>{})}
+  catch(e){await fecha();const m=String(e&&(e.message||e.name)||e);aviso('bad',/NotAllowed|Permission/i.test(m)?'A permissão da câmera foi negada. Libere a câmera para este app nas configurações do celular, ou use a localização.':'Não consegui abrir a câmera. Feche outros apps que usam a câmera e tente de novo.',true)}}
+document.addEventListener('visibilitychange',async()=>{if(document.hidden){if(leitor){const b=$('#escx');if(b)b.click()}return}if(EU.pessoaId&&!ocup){try{await carregar();desenha()}catch(e){}}});
+
+sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&EU.id)location.reload()});
+(async()=>{tela('espera','Abrindo…');let s=null;try{s=(await sb.auth.getSession()).data.session}catch(e){}if(s)entrar(s);else tela('login')})();
+if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('../sw.js').catch(()=>{}));
+})();
+</script>
+</body>
+</html>
