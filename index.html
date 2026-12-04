@@ -800,7 +800,32 @@ async function baixar(filename,data){
   const blob=data instanceof Blob?data:new Blob([data]);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();
 }
 function xlsxBlob(sheets){const wb=XLSX.utils.book_new();sheets.forEach(([name,aoa,opts])=>{const ws=XLSX.utils.aoa_to_sheet(aoa);if(opts&&opts.merges)ws['!merges']=opts.merges;if(opts&&opts.cols)ws['!cols']=opts.cols;XLSX.utils.book_append_sheet(wb,ws,name.slice(0,31))});return new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})])}
-async function exportTable(name,head,rows){if(!window.XLSX){const csv=[head,...rows].map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(';')).join('\n');return baixar(name+'.csv','﻿'+csv)}return baixar(name+'.xlsx',xlsxBlob([[name,[head,...rows]]]))}
+/* ===== PDF: gera o arquivo no próprio navegador (html2pdf, carregado só quando precisa) ===== */
+let PDFLIB=null;
+function pdfLib(){if(window.html2pdf)return Promise.resolve(window.html2pdf);if(PDFLIB)return PDFLIB;
+  PDFLIB=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';sc.onload=()=>window.html2pdf?ok(window.html2pdf):no(new Error('pdf'));sc.onerror=()=>{PDFLIB=null;no(new Error('Sem internet para gerar o PDF'))};document.head.appendChild(sc)});return PDFLIB}
+/* html = conteúdo da folha (sem <html>), css = estilos dela; paisagem opcional */
+async function pdfBlob(html,css,o={}){const lib=await pdfLib();const box=document.createElement('div');
+  box.style.cssText=`position:fixed;left:-12000px;top:0;width:${o.paisagem?1080:760}px;background:#fff;color:#111;z-index:-1`;box.innerHTML=`<style>${css||''}</style>${html}`;document.body.appendChild(box);
+  try{await Promise.all([...box.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
+    return await lib().set({margin:[8,8,10,8],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','.sig','figure']}}).from(box.lastElementChild&&box.children.length===2?box.lastElementChild:box).outputPdf('blob')}
+  finally{box.remove()}}
+async function baixarPDF(nome,html,css,o){toast('Gerando o PDF…');try{const b=await pdfBlob(html,css,o);await baixar(nome.replace(/\.(html|pdf)$/i,'')+'.pdf',b);return true}catch(e){toast('Não consegui gerar o PDF ('+(e.message||e)+'). Use Imprimir › Salvar como PDF.');return false}}
+/* imprimir: abre a janela de impressão do sistema, onde se escolhe a impressora; com impressoras cadastradas, mostra antes qual usar */
+function escolherImpressora(fn,tipo){const ps=(etqCfg().impressoras||[]).filter(p=>p.nome);if(!ps.length||!window.BTLOG_PROPRIO&&!ME.local)return fn();
+  const ult=(()=>{try{return localStorage.getItem('imp-'+(tipo||'doc'))||''}catch(e){return ''}})();
+  const m=openModal(`<div class="mbox" style="max-width:480px"><header><h2>Imprimir</h2><button class="btn sm" id="mx">Fechar</button></header><div class="mb">
+    <p class="small muted" style="margin-top:0">Escolha a impressora. Na janela de impressão que abrir, confira se ela está selecionada (lá aparecem todas as impressoras instaladas neste computador, e também “Salvar como PDF”).</p>
+    <div class="list">${ps.map(p=>`<button class="btn${p.id===ult?' pri':''}" style="justify-content:flex-start;text-align:left;white-space:normal" data-imq="${esc(p.id)}">🖨 <b>${esc(p.nome)}</b>${p.obs?`<span class="small muted" style="margin-left:6px">${esc(p.obs)}</span>`:''}</button>`).join('')}
+    <button class="btn" style="justify-content:flex-start" data-imq="">Outra impressora (escolher na janela)</button></div></div></div>`);
+  $('#mx',m).onclick=closeModal;$$('[data-imq]',m).forEach(b=>b.onclick=()=>{const p=ps.find(x=>x.id===b.dataset.imq);try{localStorage.setItem('imp-'+(tipo||'doc'),b.dataset.imq)}catch(e){}closeModal();if(p)toast('Na janela de impressão, selecione: '+p.nome);setTimeout(fn,350)})}
+/* toda exportação de lista/relatório pergunta o formato: PDF (padrão) ou Excel */
+function exportTable(name,head,rows){return new Promise(ok=>{const m=openModal(`<div class="mbox" style="max-width:440px"><header><h2>Baixar ${esc(name)}</h2><button class="btn sm" id="mx">Fechar</button></header><div class="mb">
+    <p class="small muted" style="margin-top:0">${rows.length} linha(s).</p><div class="list"><button class="btn pri" id="exp">⬇ Baixar em PDF</button><button class="btn" id="exx">Baixar em Excel</button></div></div></div>`);
+  $('#mx',m).onclick=()=>{closeModal();ok()};$('#exx',m).onclick=async()=>{closeModal();ok(await exportExcel(name,head,rows))};
+  $('#exp',m).onclick=async()=>{closeModal();const css=`.tbp{font:10.5px/1.3 Arial,Helvetica,sans-serif;color:#111;background:#fff}.tbp h1{font-size:16px;margin:0 0 2px}.tbp .s{color:#555;margin:0 0 8px;font-size:10px}.tbp table{border-collapse:collapse;width:100%}.tbp th,.tbp td{border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top}.tbp th{background:#e6eaf0;font-weight:700}.tbp tr:nth-child(even) td{background:#f7f8fa}`;
+    ok(await baixarPDF(String(name).replace(/[^\w\-À-ú ]+/g,'_').replace(/\s+/g,'_'),`<div class="tbp"><h1>${esc(name)}</h1><p class="s">${esc(sisNome())} · gerado em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})} · ${rows.length} linha(s)</p><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c??'')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,css,{paisagem:head.length>6}))}})}
+async function exportExcel(name,head,rows){if(!window.XLSX){const csv=[head,...rows].map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(';')).join('\n');return baixar(name+'.csv','﻿'+csv)}return baixar(name+'.xlsx',xlsxBlob([[name,[head,...rows]]]))}
 
 /* ================= navegação ================= */
 const NAV=[
@@ -1005,7 +1030,7 @@ V.osv=id=>{
   const {vs,ms,eq,itens}=osModel(e);
   const L=(l,v,span=1)=>`<td class="lab">${l}</td><td colspan="${span}">${esc(v||'')}</td>`;
   const rowsIt=itens.length?itens:[...Array(8)].map(()=>['','','','','','']);
-  view(`<div class="head"><div><a href="#evento-${id}" class="small">← Voltar ao evento</a><h1>OS ${esc(e.numero||'')}</h1><p>Layout de planilha para facilitar a transição do Excel.</p></div><div class="row"><a class="btn" href="#ose-${id}">OSE (impressão)</a><a class="btn pri" href="#es-${id}" id="oes">Entrada e saída</a><button class="btn" id="ox">Baixar Excel (.xlsx)</button><button class="btn" id="oh">Baixar para imprimir (.html)</button></div></div>
+  view(`<div class="head"><div><a href="#evento-${id}" class="small">← Voltar ao evento</a><h1>OS ${esc(e.numero||'')}</h1><p>Layout de planilha para facilitar a transição do Excel.</p></div><div class="row"><a class="btn" href="#ose-${id}">OSE (impressão)</a><a class="btn pri" href="#es-${id}" id="oes">Entrada e saída</a><button class="btn pri" id="oh">⬇ Baixar PDF</button><button class="btn" id="ox">Baixar Excel</button><button class="btn" id="oprt">🖨 Imprimir</button></div></div>
   <div class="os-sheet"><table>
    <tr><td colspan="6" class="ttl">ORDEM DE SERVIÇO — GAD SOLUÇÕES</td></tr>
    <tr>${L('Nº OS',e.numero)}${L('Status',e.status)}${L('Emissão',fDY(ymd(new Date())))}</tr>
@@ -1040,7 +1065,10 @@ V.osv=id=>{
     for(let i=mStart;i<mStart+itens.length;i++)merges.push({s:{r:i,c:1},e:{r:i,c:2}});
     baixar(`OS_${e.numero||e.id}.xlsx`,xlsxBlob([['OS',A,{merges,cols:[{wch:16},{wch:34},{wch:14},{wch:26},{wch:18},{wch:20}]}]]))};
   $('#oh').onclick=()=>{const css=`body{font-family:Arial,sans-serif;margin:20px}table{border-collapse:collapse;width:100%}td{border:1px solid #888;padding:4px 6px;font-size:12px}.band{background:#1f3b63;color:#fff;font-weight:bold;text-align:center}.lab,.hdr{background:#dfe6ef;font-weight:bold}.hdr{text-align:center}.ttl{font-size:18px;font-weight:bold;text-align:center;padding:10px}@media print{body{margin:0}}`;
-    baixar(`OS_${e.numero||e.id}.html`,`<!doctype html><html><head><meta charset="utf-8"><title>OS ${esc(e.numero)}</title><style>${css}</style></head><body>${$('.os-sheet').innerHTML}<script>window.onload=()=>window.print()<\/script></body></html>`)};
+    baixarPDF(`OS_${e.numero||e.id}`,`<div class="osx">${$('.os-sheet').innerHTML}</div>`,css.replace('body{font-family:Arial,sans-serif;margin:20px}','.osx{font-family:Arial,sans-serif;color:#111;background:#fff}'))};
+  $('#oprt').onclick=()=>escolherImpressora(()=>{const css=`table{border-collapse:collapse;width:100%}td{border:1px solid #888;padding:4px 6px;font-size:12px;color:#111;background:#fff}.band{background:#1f3b63!important;color:#fff!important;font-weight:bold;text-align:center}.lab,.hdr{background:#dfe6ef!important;font-weight:bold}.hdr{text-align:center}.ttl{font-size:18px;font-weight:bold;text-align:center;padding:10px}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
+    if(!window.BTLOG_PROPRIO&&!ME.local)return $('#oh').click();let pa=$('#printarea');if(!pa){pa=document.createElement('div');pa.id='printarea';document.body.appendChild(pa)}pa.innerHTML=`<style>${css}</style>${$('.os-sheet').innerHTML}`;
+    document.body.classList.add('imprimindo');const fim=()=>{document.body.classList.remove('imprimindo');window.removeEventListener('afterprint',fim)};window.addEventListener('afterprint',fim);try{window.print()}catch(x){fim()}},'os');
 };
 
 /* ================= KPIs DE SEPARAÇÃO POR CLASSE (equipamentos, acessórios, cabos) ================= */
@@ -3022,7 +3050,8 @@ function vtFichaHTML(v,fotos){const li=(l,x)=>x?`<tr><th>${l}</th><td>${esc(x)}<
   ${fotos&&fotos.length?`<h2>Fotos</h2><div class="fotos">${fotos.map(f=>`<figure><img src="${f.img}" alt=""><figcaption>${esc(f.leg||'')}</figcaption></figure>`).join('')}</div>`:''}`}
 async function vtBaixar(v){const fotos=[];for(const f of (v.fotos||[])){const img=imgOk(await fotoLer(f.id));if(img)fotos.push({img,leg:f.leg})}
   const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>VT - ${esc(v.nome||'')}</title><style>body{font:13px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:18mm}h1{margin:0;font-size:22px}h2{font-size:15px;margin:18px 0 6px;border-bottom:1px solid #999;padding-bottom:3px}.sub{color:#555;margin:2px 0 12px}table{border-collapse:collapse;width:100%}.kv th{text-align:left;width:210px;vertical-align:top;padding:4px 8px 4px 0}.kv td{padding:4px 0}.g th,.g td{border:1px solid #999;padding:4px 6px;text-align:left}.g th{background:#eee}.fotos{display:grid;grid-template-columns:1fr 1fr;gap:10px}figure{margin:0;break-inside:avoid}img{max-width:100%;border:1px solid #ccc}figcaption{font-size:11px;color:#444}.rod{margin-top:18px;color:#777;font-size:11px}@media print{body{margin:10mm}}</style></head><body>${vtFichaHTML(v,fotos)}<div class="rod">Guia de VT · ${esc(sisNome())} · gerado em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</div><script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},400)}<\/script></body></html>`;
-  await baixar('VT_'+String(v.nome||'local').replace(/[^\w]+/g,'_')+'.html',html)}
+  const css=html.match(/<style>([\s\S]*?)<\/style>/)[1].replace('body{','.vtp{').replace('margin:18mm','margin:0');
+  if(!(await baixarPDF('VT_'+String(v.nome||'local').replace(/[^\w]+/g,'_'),`<div class="vtp">${vtFichaHTML(v,fotos)}<div class="rod">Guia de VT · ${esc(sisNome())} · gerado em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</div></div>`,css)))await baixar('VT_'+String(v.nome||'local').replace(/[^\w]+/g,'_')+'.html',html)}
 function vtForm(o){const novo=!o||!o.id;const E=VTF.e=clone(o||{});if(novo){E.id=uid();E.tipo='Hotel'}E.salas=E.salas||[];E.links=E.links||[];E.fotos=E.fotos||[];
   const CAMPOS=[['nome','Nome do local',1],['endereco','Endereço'],['cidade','Cidade / UF'],['contato','Contato no local'],['telefone','Telefone'],['doca','Doca / acesso de carga'],['horarios','Horários de carga e descarga'],['percurso','Elevador / percurso até as salas'],['energia','Energia (pontos, tensão, quadro)'],['internet','Internet'],['estacionamento','Estacionamento de caminhão']];
   const des=()=>{const m=openModal(`<div class="mbox" style="max-width:900px"><header><h2>${novo?'Novo local':'Local: '+esc(E.nome||'')}</h2><button class="btn sm" id="mx">Fechar</button></header><div class="mb">
@@ -3033,7 +3062,7 @@ function vtForm(o){const novo=!o||!o.id;const E=VTF.e=clone(o||{});if(novo){E.id
     <h3 style="margin:14px 0 6px">Plantas e links (PDF, DWG, pasta do Drive, site)</h3><div id="vtll">${E.links.map((l,i)=>`<div class="row" style="gap:8px;margin-bottom:6px"><input class="i" data-vl="${i}" data-k="titulo" value="${esc(l.titulo||'')}" placeholder="Título (ex.: Planta Sala Munique PDF)" style="max-width:260px"><input class="i" data-vl="${i}" data-k="url" value="${esc(l.url||'')}" placeholder="https://…">${urlOk(l.url)?`<a class="btn sm" href="${urlOk(l.url)}" target="_blank" rel="noopener">Abrir ↗</a>`:''}<button class="btn sm" data-vlx="${i}">×</button></div>`).join('')}</div><button class="btn sm" id="vtla">+ Link</button>
     <h3 style="margin:14px 0 6px">Fotos da VT</h3><div class="row" style="flex-wrap:wrap;gap:8px" id="vtfs">${E.fotos.map((f,i)=>`<div style="width:150px"><button class="btn sm" data-vfv="${i}" style="width:100%">Ver foto ${i+1}</button><input class="i" data-vfl="${i}" value="${esc(f.leg||'')}" placeholder="Legenda" style="margin-top:4px"><button class="btn sm" data-vfx="${i}" style="margin-top:4px">Remover</button></div>`).join('')}</div>
     <div class="btn fileover" style="margin-top:8px">+ Adicionar fotos<input type="file" accept="image/*" multiple id="vtfi" aria-label="Adicionar fotos"></div></div>
-    <footer><div>${novo?'':'<button class="btn danger" id="vtdel" type="button">Excluir</button>'}</div><div class="row">${novo?'':'<button class="btn" id="vtpr">Baixar ficha para imprimir</button>'}<button class="btn" id="mc">Cancelar</button><button class="btn pri" id="vtsv">Salvar</button></div></footer></div>`);
+    <footer><div>${novo?'':'<button class="btn danger" id="vtdel" type="button">Excluir</button>'}</div><div class="row">${novo?'':'<button class="btn" id="vtpr">⬇ Baixar ficha em PDF</button>'}<button class="btn" id="mc">Cancelar</button><button class="btn pri" id="vtsv">Salvar</button></div></footer></div>`);
     const ler=()=>{E.tipo=$('#vtt',m).value;$$('[data-vk]',m).forEach(i=>E[i.dataset.vk]=i.value.trim());E.obs=$('#vto',m).value.trim();$$('[data-vs]',m).forEach(i=>E.salas[+i.dataset.vs][i.dataset.k]=i.value.trim());$$('[data-vl]',m).forEach(i=>E.links[+i.dataset.vl][i.dataset.k]=i.value.trim());$$('[data-vfl]',m).forEach(i=>E.fotos[+i.dataset.vfl].leg=i.value.trim())};
     const lk=(id,f)=>$(id,m).onclick=ev=>{ler();if(!E.nome){ev.preventDefault();return toast('Preencha o nome do local')}ev.currentTarget.href=f()};
     lk('#vtm',()=>vtMaps(E));lk('#vtp',()=>vtBusca(E,'planta salas eventos capacidade pdf'));lk('#vtd',()=>vtBusca(E,'floor plan dwg meeting rooms dimensions'));
@@ -3802,7 +3831,7 @@ const horaBR=s=>{const m=String(s||'').match(/(\d{1,2})\s*[hH:]\s*(\d{2})?/);ret
 function acharProdutoTexto(nome){const k=norm(nome);if(!k)return null;return S.produtos.find(x=>norm(x.nome)===k)||S.produtos.find(x=>x.codigo&&String(x.codigo).length>=2&&new RegExp('(^|\\W)'+String(x.codigo).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|\\W)','i').test(nome))||null}
 /* cabeçalho da aba O.S.E: título, preparação, doca e os campos "RÓTULO:" com o valor na célula seguinte */
 function lerCabecalhoOSE(rows){const o={titulo:(rows[0]||[])[0]||'',preparacao:(rows[1]||[])[0]||'',doca:(rows[2]||[])[0]||''};
-  const M=[['referencia','referencia'],['altura','alturaPerm'],['data mont','dataMont'],['hora mont','horaMont'],['periodo','periodo'],['data termino','dataTermino'],['hora desm','horaDesm'],['veiculos','veiculos'],['status geral','statusGeral']];
+  const M=[['referencia','referencia'],['altura','alturaPerm'],['data mont','dataMont'],['hora mont','horaMont'],['periodo','periodo'],['data termino','dataTermino'],['hora desm','horaDesm'],['veiculos','veiculos'],['status geral','statusGeral'],['motorista','motorista'],['cel','motoristaCel']];
   for(const r of rows.slice(3,12))for(let i=0;i<r.length;i++){const c=String(r[i]||'');if(!c.includes(':'))continue;const lab=norm(c.split(':')[0]);const k=M.find(x=>lab.startsWith(x[0]));if(!k)continue;
     let v=c.slice(c.indexOf(':')+1).trim();if(!v)for(let j=i+1;j<r.length;j++){const d=String(r[j]||'').trim();if(!d)continue;if(/:\s*$/.test(d))break;v=d;break}o[k[1]]=v}
   return o}
@@ -3886,7 +3915,7 @@ V.os=()=>{
 
 /* ================= OSE INTERNA (edição e impressão) ================= */
 const SECOES_OSE=['SOM','LUZ','VIDEO','ADICIONAIS','GUIA VT'];
-const OSE_CAMPOS=[['referencia','Referência'],['alturaPerm','Altura perm.'],['dataMont','Data mont.'],['horaMont','Hora mont.'],['periodo','Período'],['dataTermino','Data término'],['horaDesm','Hora desm.'],['veiculos','Veículos (texto da OSE)']];
+const OSE_CAMPOS=[['referencia','Referência'],['alturaPerm','Altura perm.'],['dataMont','Data mont.'],['horaMont','Hora mont.'],['periodo','Período'],['dataTermino','Data término'],['horaDesm','Hora desm.'],['veiculos','Veículos (texto da OSE)'],['motorista','Motorista (se não estiver escalado no evento)'],['motoristaCel','Celular do motorista']];
 const OSE_CSS=`.osep{background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif}
 .osep table{border-collapse:collapse;width:100%;font-size:11.5px;color:#111}
 .osep td{border:1px solid #8a9099;padding:4px 6px;vertical-align:top;color:#111;background:#fff;text-transform:none;letter-spacing:0;position:static}
@@ -3934,6 +3963,10 @@ function oseHTML(e,cfgX){const P=cfgX||oseP();
   const cm=o.com||{},lg=oseLogo(P),lgA=Math.min(120,Math.max(24,n0(P.logoAlt)||46)),wmI=P.wm==='logo'?(imgOk(P.wmImg)||lg):'',wmT=P.wm==='texto'?(P.wmTxt||marca().nome||''):'';
   const hMont=o.horaMont||cm.horaMont||'',dMont=o.dataMont||cm.dataMont||(e.montagem?fDY(e.montagem):'');
   const emp=[P.empresa,P.dados].filter(Boolean).join('\n');
+  /* motorista: os escalados no evento; senão o digitado na OSE; senão o da viagem ligada ao evento */
+  const vg=S.viagens.filter(v=>v.eventoId===e.id).sort((a,b)=>n0(b.saida&&b.saida.ts)-n0(a.saida&&a.saida.ts))[0],vgM=vg&&!ms.length&&!o.motorista?get('motoristas',vg.motoristaId):null;
+  const motNomes=[...ms.map(m=>m.nome),o.motorista,vg&&!ms.length&&!o.motorista?vg.motoristaNome:''].filter(Boolean).join(', ');
+  const motCel=[...ms.map(m=>m.telefone?(ms.length>1?m.nome.split(' ')[0]+': ':'')+m.telefone:''),o.motoristaCel,vgM&&vgM.telefone].filter(Boolean).join(' · ');
   return `<div class="osek" style="${oseVars(P)}">${wmI||wmT?`<div class="ose-wm" style="opacity:${Math.min(30,Math.max(2,n0(P.wmOp)||7))/100}">${wmI?`<img src="${wmI}" alt="">`:`<span>${esc(wmT)}</span>`}</div>`:''}<table>
   <tr><td colspan="7" class="ttl"><div class="ose-cab ${P.logoPos==='dir'?'dir':P.logoPos==='centro'?'cen':'esq'}">${lg?`<img src="${lg}" alt="" style="height:${lgA}px;max-width:${lgA*4}px">`:''}<div class="tx">${esc(P.titulo||OSEP_PAD.titulo)}${emp?`<div class="ose-emp">${esc(emp)}</div>`:''}</div>${lg&&P.logoPos!=='centro'?`<span style="width:${lgA*1.2}px"></span>`:''}</div></td></tr>
   <tr><td colspan="7" class="sub">${esc(tit)}</td></tr>
@@ -3943,7 +3976,8 @@ function oseHTML(e,cfgX){const P=cfgX||oseP();
   <tr>${C('Referência',o.referencia,3)}${C('Altura perm.',o.alturaPerm,2)}</tr>
   <tr>${C('Data mont.',dMont)}${C('Hora mont.',hMont)}${C('Saída do galpão',e.cargaInicio?fDT(e.cargaInicio):'',2)}</tr>
   <tr>${C('Período',o.periodo||periodoTxt(e))}${C('Data término',o.dataTermino||(e.desmontagem?fDY(e.desmontagem):''))}${C('Hora desm.',o.horaDesm,2)}</tr>
-  <tr>${C('Veículos',[o.veiculos,vs.map(v=>v.placa+(v.tipo?' ('+v.tipo+')':'')).join(', ')].filter(Boolean).join(' · '),3)}${C('Motoristas',ms.map(m=>m.nome+(m.telefone?' '+m.telefone:'')).join(', '),2)}</tr>
+  <tr>${C('Veículos',[o.veiculos,vs.map(v=>v.placa+(v.tipo?' ('+v.tipo+')':'')).join(', ')].filter(Boolean).join(' · '),3)}${C('Motorista',motNomes,2)}</tr>
+  <tr>${C('Celular do motorista',motCel,3)}${C('Empresa (parceiro)',ms.map(m=>m.tipo!=='Próprio'&&m.empresa?m.empresa:'').filter(Boolean).join(', '),2)}</tr>
   ${P.com!==false&&(cm.dataEvento||cm.horario||cm.pax||cm.responsavel)?`<tr>${C('Data do evento',cm.dataEvento)}${C('Horário do evento',cm.horario)}${C('Pax',cm.pax,2)}</tr>${cm.responsavel||cm.cel?`<tr>${C('Responsável no evento',[cm.responsavel,cm.cel].filter(Boolean).join(' · '),3)}${C('E-mail',cm.email,2)}</tr>`:''}`:''}
   <tr>${C('Status geral',o.statusGeral||String(e.status||'').toUpperCase(),3)}${C('Retorno previsto',e.retornoPrevisto?fDT(e.retornoPrevisto):'',2)}</tr>
   ${secs.length?secs.map(sec).join(''):'<tr><td colspan="7" style="text-align:center;padding:14px">Nenhum equipamento lançado na OSE.</td></tr>'}
@@ -3951,9 +3985,10 @@ function oseHTML(e,cfgX){const P=cfgX||oseP();
   ${Array.from({length:Math.min(12,Math.max(0,n0(P.anot)))},()=>'<tr><td>&nbsp;</td><td colspan="3"></td><td></td><td class="ck">☐</td><td class="ck">☐</td></tr>').join('')}
   ${P.assin!==false?'<tr><td colspan="2" class="sig">Separado por</td><td colspan="2" class="sig">Conferido na saída</td><td class="sig">Motorista</td><td colspan="2" class="sig">Recebido no retorno</td></tr>':''}
   </table><div class="emit">Emitido em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})} · ${esc(P.empresa||sisNome())}</div></div>`}
-function imprimirOSE(e){let pa=$('#printarea');if(!pa){pa=document.createElement('div');pa.id='printarea';document.body.appendChild(pa)}pa.innerHTML=`<div class="osep">${oseHTML(e)}</div>`;
+function pdfOSE(e){return baixarPDF(`OSE_${e.numero||e.id}_${String(e.nome||'').replace(/[^\w]+/g,'_').slice(0,40)}`,`<div class="osep">${oseHTML(e)}</div>`,OSE_CSS)}
+function imprimirOSE(e){if(!window.BTLOG_PROPRIO&&!ME.local)return pdfOSE(e);let pa=$('#printarea');if(!pa){pa=document.createElement('div');pa.id='printarea';document.body.appendChild(pa)}pa.innerHTML=`<div class="osep">${oseHTML(e)}</div>`;
   document.body.classList.add('imprimindo');const fim=()=>{document.body.classList.remove('imprimindo');window.removeEventListener('afterprint',fim)};window.addEventListener('afterprint',fim);
-  try{window.print()}catch(x){fim();baixarOSE(e)}}
+  try{window.print()}catch(x){fim();pdfOSE(e)}}
 function baixarOSE(e){baixar(`OSE_${e.numero||e.id}.html`,`<!doctype html><html><head><meta charset="utf-8"><title>OSE ${esc(e.numero||'')}</title><style>body{margin:8mm}@page{size:A4;margin:8mm}${OSE_CSS}</style></head><body><div class="osep">${oseHTML(e)}</div><script>window.onload=()=>window.print()<\/script></body></html>`)}
 const OSEV={aba:'folha',sec:'',foco:''};
 V.ose=id=>{
@@ -3963,7 +3998,7 @@ V.ose=id=>{
   let aba=OSEV.aba;if(aba==='editar'&&!ed)aba='folha';if(aba==='prop'&&!com.length)aba='folha';const edAp=pode('config')||pode('os');if(aba==='aparencia'&&!edAp)aba='folha';
   if(e.driveFileId&&!o.com&&!OSEV['pc'+id]){OSEV['pc'+id]=1;puxarComercial(id,true)}
   view(`<div class="head"><div><a href="#os" class="small">← Ordens de serviço</a><h1>O.S.E · ${esc(e.numero||'sem número')}</h1><p>${esc(e.nome)} · ${esc(e.cliente||'')} · ${esc(e.local||'')} ${stChip(e.status)}</p></div>
-   <div class="row"><button class="btn pri" id="oprint">Imprimir</button><button class="btn" id="ohtml">Baixar para imprimir</button><button class="btn" id="oxls">Planilha no padrão da OS</button><button class="btn" id="oes">Entrada e saída</button>${vtDoEvento(e)?`<a class="btn" href="#venues" id="ovt">Guia de VT do local</a>`:''}${e.driveFileId?`<a class="btn" href="${urlOk(e.driveUrl||(od&&od.url)||'')}" target="_blank" rel="noopener">Abrir no Drive ↗</a>`:''}</div></div>
+   <div class="row"><button class="btn pri" id="opdf">⬇ Baixar PDF</button><button class="btn" id="oprint">🖨 Imprimir</button><button class="btn" id="oxls">Baixar Excel (padrão da OS)</button><button class="btn" id="oes">Entrada e saída</button>${vtDoEvento(e)?`<a class="btn" href="#venues" id="ovt">Guia de VT do local</a>`:''}${e.driveFileId?`<a class="btn" href="${urlOk(e.driveUrl||(od&&od.url)||'')}" target="_blank" rel="noopener">Abrir no Drive ↗</a>`:''}</div></div>
    <div class="row small">${e.driveFileId?`<span class="chip c-acc">Vinda do Drive${o.importadoEm?' · lida em '+new Date(o.importadoEm).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):''}</span>`:'<span class="chip">Criada no sistema</span>'}${e.oseEditada?`<span class="chip c-info">Editada no sistema${e.oseEditadaPor?' por '+esc(e.oseEditadaPor):''}</span>`:''}<span class="muted">${its.filter(x=>nomeItem(x)).length} itens · ${its.filter(x=>x.pid).length} ligados ao estoque</span></div>
    ${mudou?`<div class="alert warn"><span class="bar"></span><div style="flex:1"><b>A OS mudou no Drive depois da edição feita aqui</b><span class="small">Como a OSE foi editada no sistema, a atualização automática não sobrescreve. Se quiser a versão do Drive, substitua.</span></div>${pode('os')?'<button class="btn" id="orep">Substituir pela do Drive</button>':''}</div>`:''}
    <div class="seg"><button data-oa="folha" class="${aba==='folha'?'on':''}">Folha para impressão</button>${ed?`<button data-oa="editar" class="${aba==='editar'?'on':''}">Editar OSE</button>`:''}${com.length?`<button data-oa="prop" class="${aba==='prop'?'on':''}">Proposta comercial (${com.length})</button>`:''}${edAp?`<button data-oa="aparencia" class="${aba==='aparencia'?'on':''}">🎨 Aparência da impressão</button>`:''}</div>`);
@@ -4019,7 +4054,7 @@ V.ose=id=>{
     $('#apsv').onclick=async()=>{try{await put('config',Object.assign({},A,{id:'osePrint'}));toast('Aparência da OSE salva')}catch(x){toast('Não salvou: só o administrador altera a aparência.')}};
     $('#appad').onclick=()=>{OSEV.ap=Object.assign({},OSEP_PAD);render();toast('Padrão carregado: clique em Salvar para aplicar')};$('#apdes').onclick=()=>{OSEV.ap=null;render()}}
   if($('#ovt'))$('#ovt').onclick=ev=>{ev.preventDefault();vtForm(vtDoEvento(get('eventos',id)))};
-  $('#oprint').onclick=()=>baixarOSE(get('eventos',id));$('#ohtml').onclick=()=>baixarOSE(get('eventos',id));$('#oes').onclick=()=>abrirES(id);
+  $('#opdf').onclick=()=>pdfOSE(get('eventos',id));$('#oprint').onclick=()=>escolherImpressora(()=>imprimirOSE(get('eventos',id)),'ose');$('#oes').onclick=()=>abrirES(id);
   if($('#orep'))armar($('#orep'),'Clique de novo para substituir',async()=>{const r=await importarOS(e.driveFileId,{forcar:true});if(r)toast('OSE substituída pela versão do Drive')});
   $$('[data-oh]').forEach(i=>i.onchange=()=>{const k=i.dataset.oh,v=i.value.trim();salvar(x=>{x.ose[k]=v;const yy=+(String(x.montagem||'').slice(0,4))||new Date().getFullYear();
     if(k==='statusGeral'&&OS_STATUS[v.toUpperCase()])x.status=OS_STATUS[v.toUpperCase()];if(k==='dataMont'){const d=dataBR(v,yy);if(d)x.montagem=d}if(k==='dataTermino'){const d=dataBR(v,yy);if(d)x.desmontagem=d}
@@ -4175,14 +4210,15 @@ function chkHTML(e){const {its,ordem}=oseDados(e),c=e.chk||{},m=c.itens||{};cons
   <table><thead><tr><th class="cx">OK</th><th class="q">Qtd</th><th>Item</th><th>Observação da OS</th><th class="ob">Observação da checagem</th></tr></thead><tbody>${ordem.map(sec=>{const l=lin.filter(it=>it.setor===sec);if(!l.length)return '';return `<tr class="sec"><td colspan="5">${esc(sec)}</td></tr>`+l.map(it=>{const k=m[chkKey(it)]||{};return `<tr><td class="cx">${k.ok?'&#9745;':'&#9744;'}</td><td class="q">${esc(it.qtd)}</td><td>${esc(it.desc)}</td><td>${esc(it.obs||'')}</td><td class="ob">${esc(k.obs||'')}</td></tr>`}).join('')}).join('')}</tbody></table>
   <p style="margin:0 0 4px"><b>Observações gerais</b></p>${c.obs?`<p style="margin:0 0 6px">${esc(c.obs)}</p>`:''}<div class="lin"></div><div class="lin"></div><div class="lin"></div>
   <div class="ass"><div>Conferido por${c.por?': '+esc(c.por):''}</div><div>Visto do responsável</div><div>Data e hora${c.ts?': '+esc(new Date(c.ts).toLocaleString('pt-BR')):''}</div></div>`}
+function chkPDF(e){return baixarPDF(`Checagem_baia_${String(e.numero||e.id).replace(/[^\w-]+/g,'_')}`,`<div class="chkp">${chkHTML(e)}</div>`,CHK_CSS)}
 function chkImprimir(e){let pa=$('#printarea');if(!pa){pa=document.createElement('div');pa.id='printarea';document.body.appendChild(pa)}pa.innerHTML=`<style>${CHK_CSS}</style><div class="chkp">${chkHTML(e)}</div>`;
-  const baixa=()=>baixar(`Checagem_baia_${String(e.numero||e.id).replace(/[^\w-]+/g,'_')}.html`,`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Checagem de baia ${esc(e.numero||'')}</title><style>body{margin:8mm}@page{size:A4;margin:8mm}${CHK_CSS}</style></head><body><div class="chkp">${chkHTML(e)}</div><script>window.onload=()=>window.print()<\/script></body></html>`);
+  const baixa=()=>chkPDF(e);
   if(!window.BTLOG_PROPRIO)return baixa();
   document.body.classList.add('imprimindo');const fim=()=>{document.body.classList.remove('imprimindo');window.removeEventListener('afterprint',fim)};window.addEventListener('afterprint',fim);try{window.print()}catch(x){fim();baixa()}}
 V.chk=id=>{const e=get('eventos',id);if(!e){view('<div class="empty">Evento não encontrado. <a href="#os">Voltar às ordens de serviço</a></div>');return}
   const {its,ordem}=oseDados(e),lin=its.filter(it=>String(it.desc||'').trim()),c=e.chk||{},m=c.itens||{},ps=itensProgress(e),feitos=lin.filter(it=>(m[chkKey(it)]||{}).ok).length;
   view(`<div class="head"><div><a href="#es-${e.id}" class="small">← Entrada e saída</a><h1>Checagem de baia · ${esc(e.nome)}</h1><p><span class="mono">OS ${esc(e.numero||'—')}</span> · Baia ${esc(e.baia||'—')} · ${feitos} de ${lin.length} itens checados ${c.ts?`<span class="chip c-ok">Concluída por ${esc(c.por||'')} em ${esc(new Date(c.ts).toLocaleString('pt-BR'))}</span>`:''}</p></div>
-   <div class="row"><a class="btn" href="#rsep-${e.id}">Relatório de separação</a><button class="btn" id="ckpr">Imprimir guia</button><button class="btn pri" id="ckok">${c.ts?'Reabrir checagem':'Concluir checagem'}</button></div></div>`);
+   <div class="row"><a class="btn" href="#rsep-${e.id}">Relatório de separação</a><button class="btn" id="ckpdf">⬇ Baixar PDF</button><button class="btn" id="ckpr">🖨 Imprimir guia</button><button class="btn pri" id="ckok">${c.ts?'Reabrir checagem':'Concluir checagem'}</button></div></div>`);
   if(ps.tot&&ps.ok<ps.tot)view(`<div class="alert warn"><span class="bar"></span><span>A separação desta OS ainda não terminou: ${ps.ok} de ${ps.tot} itens com saída conferida. A checagem de baia é a última conferência antes de liberar a carga.</span></div>`);
   {const pd=sepPend(e);if(pd.length)view(`<div class="alert bad"><span class="bar"></span><div style="flex:1"><b>Devolver ao estoque antes de carregar: ${pd.length} equipamento(s)</b><span class="small">${esc(pd.map(x=>x.p.nome+(x.removido?' (removido da OS, '+x.lido+' lido)':' ('+x.sobra+' a mais)')).join(' · '))}</span></div><a class="btn sm" href="#leitor">Abrir leitor</a></div>`)}
   if(!lin.length){view('<div class="empty">Esta OS ainda não tem itens. Preencha a OSE primeiro.</div>');return}
@@ -4193,7 +4229,7 @@ V.chk=id=>{const e=get('eventos',id);if(!e){view('<div class="empty">Evento não
   $$('[data-ck]').forEach(b=>b.onchange=()=>salva(k=>{const o=k.itens[b.dataset.ck]||{};o.ok=b.checked;o.por=b.checked?(ME.nome||''):'';o.ts=Date.now();k.itens[b.dataset.ck]=o}));
   $$('[data-co]').forEach(b=>b.onchange=()=>salva(k=>{const o=k.itens[b.dataset.co]||{};o.obs=b.value.trim();k.itens[b.dataset.co]=o}));
   $('#ckob').onchange=()=>salva(k=>{k.obs=$('#ckob').value.trim()});
-  $('#ckpr').onclick=()=>chkImprimir(get('eventos',id)||e);
+  $('#ckpr').onclick=()=>escolherImpressora(()=>chkImprimir(get('eventos',id)||e),'chk');$('#ckpdf').onclick=()=>chkPDF(get('eventos',id)||e);
   $('#ckok').onclick=async()=>{if(c.ts){await salva(k=>{delete k.ts;delete k.por});toast('Checagem reaberta');return}const falta=lin.length-feitos;if(falta&&!$('#ckok').dataset.ok){$('#ckok').dataset.ok=1;$('#ckok').textContent='Concluir mesmo assim';toast(`Ainda ${falta===1?'falta 1 item':'faltam '+falta+' itens'} sem marcar. Toque de novo para concluir assim mesmo.`);return}await salva(k=>{k.ts=Date.now();k.por=ME.nome||''});toast('Checagem de baia concluída')};
 };
 /* unicidade de códigos e números de série (vale para tela, importação e aparelhos ao mesmo tempo) */
