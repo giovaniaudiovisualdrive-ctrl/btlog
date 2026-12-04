@@ -810,36 +810,50 @@ const WMPNG={};
 function wmPNG(d){const k=JSON.stringify(d);if(WMPNG[k])return WMPNG[k];
   return WMPNG[k]=new Promise(ok=>{const W=1240,H=1754,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.globalAlpha=(+d.op||7)/100;
     const fim=()=>{try{ok(c.toDataURL('image/png'))}catch(e){ok('')}};
-    if(d.img){const im=new Image();if(!/^data:|^blob:/.test(d.img))im.crossOrigin='anonymous';im.onload=()=>{const r=Math.min(W*.62/im.naturalWidth,H*.62/im.naturalHeight),w=im.naturalWidth*r,h=im.naturalHeight*r;try{x.drawImage(im,(W-w)/2,(H-h)/2,w,h)}catch(e){}fim()};im.onerror=()=>ok('');im.src=d.img}
-    else{x.translate(W/2,H/2);x.rotate(-30*Math.PI/180);let f=150;x.font=`800 ${f}px Arial,Helvetica,sans-serif`;const t=d.txt||'';while(f>30&&x.measureText(t).width>W*1.05){f-=6;x.font=`800 ${f}px Arial,Helvetica,sans-serif`}
+    if(d.img){const im=new Image();if(!/^data:|^blob:/.test(d.img))im.crossOrigin='anonymous';im.onload=()=>{const q=(+d.tam||62)/100,r=Math.min(W*q/im.naturalWidth,H*q/im.naturalHeight),w=im.naturalWidth*r,h=im.naturalHeight*r;try{x.drawImage(im,(W-w)/2,(H-h)/2,w,h)}catch(e){}fim()};im.onerror=()=>ok('');im.src=d.img}
+    else{x.translate(W/2,H/2);x.rotate(-30*Math.PI/180);let f=150;x.font=`800 ${f}px Arial,Helvetica,sans-serif`;const t=d.txt||'';f=Math.round(150*(+d.tam||62)/62);x.font=`800 ${f}px Arial,Helvetica,sans-serif`;while(f>20&&x.measureText(t).width>W*1.05*(+d.tam||62)/62){f-=6;x.font=`800 ${f}px Arial,Helvetica,sans-serif`}
       x.fillStyle='#000';x.textAlign='center';x.textBaseline='middle';x.fillText(t,0,0);fim()}})}
-function wmDados(el){return el&&{img:el.dataset.wmi||'',txt:el.dataset.wmt||'',op:el.dataset.wmo||7}}
+function wmDados(el){return el&&{img:el.dataset.wmi||'',txt:el.dataset.wmt||'',op:el.dataset.wmo||7,tam:el.dataset.wms||62}}
+/* prévia em folhas A4 com margens, quebras automáticas e manuais; editar=true deixa clicar na linha para começar folha nova */
+function osePrevPag(el,e,P,editar,aoMarcar){const M=oseMarg(P),W=760,px=W/M.iw,H=W*M.ih/M.iw,G=16,ph=297*px,T=ph+G,fz=new Set(e.oseQuebras||[]);
+  el.innerHTML=`<div class="pgwrap"><div class="pgsheet" style="width:${210*px}px;padding:${M.t*px}px ${M.r*px}px 0 ${M.l*px}px;background:repeating-linear-gradient(#fff 0 ${ph}px,#c3c8d0 ${ph}px ${T}px)"><div class="osep">${oseHTML(e,P)}</div></div></div>`;
+  const sh=el.querySelector('.pgsheet'),os=sh.querySelector('.osep'),wm=os.querySelector('.ose-wm'),wd=wmDados(wm);if(wm)wm.remove();
+  paginar(os,H,{gap:T-H,forcar:fz});const N=Math.max(1,Math.ceil((os.offsetHeight+M.t*px)/T));sh.style.height=(N*T-G)+'px';
+  const add=h=>{sh.insertAdjacentHTML('beforeend',h);return sh.lastElementChild};
+  for(let k=0;k<N;k++){add(`<div class="pglab" style="top:${k*T+ph-18}px">Folha ${k+1} de ${N}</div>`)}
+  if(wd)wmPNG(wd).then(u=>{if(u&&sh.isConnected)for(let k=0;k<N;k++)add(`<img class="pgwm" src="${u}" style="top:${k*T}px;width:${210*px}px;height:${ph}px" alt="">`)});
+  const st=sh.getBoundingClientRect().top;
+  os.querySelectorAll('tr[data-qk]').forEach(tr=>{if(fz.has(tr.dataset.qk))add(`<div class="pgq" style="top:${tr.getBoundingClientRect().top-st}px">✂ quebra manual</div>`);
+    if(editar){tr.classList.add('qsel');tr.title=fz.has(tr.dataset.qk)?'Clique para tirar a quebra manual':'Clique para começar uma folha nova nesta linha';tr.onclick=()=>aoMarcar&&aoMarcar(tr.dataset.qk)}});
+  const cw=el.clientWidth;if(cw&&cw<210*px+4)sh.style.zoom=((cw-4)/(210*px)).toFixed(3);
+  return N}
 /* na tela, mostra a marca no centro de cada folha A4 (largura útil 194 mm de 210) */
 function wmTela(raiz){(raiz||document).querySelectorAll('.ose-wm[data-wmo]').forEach(async el=>{const u=await wmPNG(wmDados(el));if(!u||!el.isConnected)return;
   el.classList.add('pg');el.style.backgroundImage=`url(${u})`;el.style.backgroundSize=`${210/194*100}% auto`;const w=el.clientWidth||760;el.style.backgroundPosition=`center ${-(8/194)*w}px`})}
 /* quebra de página: nenhuma linha cortada entre folhas; título (faixa/cabeçalho) nunca sozinho no pé da folha — vai junto com as linhas de baixo;
    nas continuações repete o cabeçalho da seção; bloco marcado .kt (anotações + assinaturas) fica inteiro numa folha se couber */
-function paginar(raiz,H){const t0=()=>raiz.getBoundingClientRect().top,y=el=>{const r=el.getBoundingClientRect(),t=t0();return [r.top-t,r.bottom-t]};
+function paginar(raiz,H,op={}){const gap=op.gap||0,T=H+gap,fz=op.forcar||new Set(),t0=()=>raiz.getBoundingClientRect().top,y=el=>{const r=el.getBoundingClientRect(),t=t0();return [r.top-t,r.bottom-t]};
   const tit=tr=>tr.cells.length&&[...tr.cells].every(td=>td.tagName==='TH'||/\b(band|hdr|sub)\b/.test(td.className));
-  let pg=1,n=0;
+  const ini=pg=>(pg-1)*T,fimP=pg=>(pg-1)*T+H;let pg=1,n=0;
   for(const tab of [...raiz.querySelectorAll('table')].filter(t=>!t.parentElement.closest('table'))){
     const rows=[...tab.rows];if(!rows.length)continue;const cols=Math.max(...rows.map(r=>[...r.cells].reduce((s,c)=>s+(c.colSpan||1),0)));let cab=[];
     const esp=(tr,h)=>{const s=document.createElement('tr');s.className='pgsp';s.innerHTML=`<td colspan="${cols}" style="height:${Math.max(0,h)}px;padding:0;border:0;background:transparent;line-height:0;font-size:0"></td>`;tr.parentNode.insertBefore(s,tr)};
-    for(let i=0;i<rows.length;i++){const tr=rows[i];let [a,b]=y(tr);while(a>=pg*H-.5)pg++;
-      let fim=b,grupo=false;
+    for(let i=0;i<rows.length;i++){const tr=rows[i];let [a,b]=y(tr);while(a>=fimP(pg)-.5)pg++;
+      let fim=b,grupo=false;const forc=tr.dataset.qk&&fz.has(tr.dataset.qk);
       if(tit(tr)){let j=i;while(j+1<rows.length&&tit(rows[j+1]))j++;fim=y(rows[Math.min(rows.length-1,j+3)])[1];grupo=true;
         const g=rows.slice(i,j+1);cab=g.some(r=>[...r.cells].some(c=>c.tagName==='TH'||/\bhdr\b/.test(c.className)))?g:[]}
       if(tr.classList.contains('kt')){const f2=y(rows[rows.length-1])[1];if(f2-a<=H-2)fim=f2}
-      if(fim>pg*H-1&&a>(pg-1)*H+2){esp(tr,pg*H-a);n++;pg++;
-        if(!grupo&&cab.length)cab.forEach(c=>{const k=c.cloneNode(true);k.querySelectorAll('.band').forEach(x=>x.textContent+=' (continuação)');tr.parentNode.insertBefore(k,tr)})}
+      if((forc||fim>fimP(pg)-1)&&a>ini(pg)+2){esp(tr,pg*T-a);n++;pg++;
+        if(!grupo&&cab.length)cab.forEach(c=>{const k=c.cloneNode(true);k.removeAttribute('data-qk');k.classList.add('pgcab');k.querySelectorAll('.band').forEach(x=>x.textContent+=' (continuação)');tr.parentNode.insertBefore(k,tr)})}
       if(grupo&&tit(tr)){while(i+1<rows.length&&tit(rows[i+1]))i++}}}
   return n}
 async function pdfBlob(html,css,o={}){const lib=await pdfLib();const box=document.createElement('div');
   box.style.cssText=`position:fixed;left:-12000px;top:0;width:${o.paisagem?1080:760}px;background:#fff;color:#111;z-index:-1`;box.innerHTML=`<style>${css||''}</style>${html}`;document.body.appendChild(box);
   try{await Promise.all([...box.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
-    {const el=box.lastElementChild&&box.children.length===2?box.lastElementChild:box,W=o.paisagem?1080:760;paginar(el,o.paisagem?W*192/281:W*279/194)}
+    const M=o.marg||(o.paisagem?{t:8,b:10,l:8,r:8,iw:281,ih:192}:{t:8,b:10,l:8,r:8,iw:194,ih:279});
+    {const el=box.lastElementChild&&box.children.length===2?box.lastElementChild:box,W=o.paisagem?1080:760;paginar(el,W*M.ih/M.iw,{forcar:new Set(o.quebras||[])})}
     const wm=box.querySelector('.ose-wm[data-wmo]'),wmD=wmDados(wm),wmU=wm?await wmPNG(wmD):'';if(wmU)box.querySelectorAll('.ose-wm').forEach(x=>x.remove());
-    const job=lib().set({margin:[8,8,10,8],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:['css','legacy'],avoid:['.sig','figure']}}).from(box.lastElementChild&&box.children.length===2?box.lastElementChild:box);
+    const job=lib().set({margin:[M.t,M.l,M.b,M.r],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:['css','legacy'],avoid:['.sig','figure']}}).from(box.lastElementChild&&box.children.length===2?box.lastElementChild:box);
     if(!wmU)return await job.outputPdf('blob');
     const pdf=await job.toPdf().get('pdf'),n=pdf.internal.getNumberOfPages(),pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
     for(let i=1;i<=n;i++){pdf.setPage(i);pdf.addImage(wmU,'PNG',0,0,pw,ph,'marca','FAST')}
@@ -3958,6 +3972,10 @@ const OSE_CSS=`.osep{background:#fff;color:#111;font-family:Arial,Helvetica,sans
 .osep .osek{position:relative}
 .osep .ose-wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;overflow:hidden}
 .osep .ose-wm img{max-width:62%;max-height:62%;object-fit:contain}
+.pgwrap{overflow-x:auto;padding:6px 0 10px}.pgsheet{position:relative;margin:0 auto;box-shadow:0 2px 10px rgba(0,0,0,.18);box-sizing:content-box}
+.pgsheet .pgwm{position:absolute;left:0;pointer-events:none;z-index:3}.pgsheet .pglab{position:absolute;right:10px;font-size:11px;color:#8a9099;z-index:4}
+.pgsheet .pgq{position:absolute;left:2px;transform:translateY(-100%);background:#2563eb;color:#fff;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:9px;z-index:5;pointer-events:none}
+.pgsheet tr.qsel{cursor:pointer}.pgsheet tr.qsel:hover td{box-shadow:inset 0 3px 0 #2563eb;background:#eef4ff}
 .osep .ose-wm.pg{opacity:1!important;background-repeat:repeat-y;background-position:center top}.osep .ose-wm.pg>*{display:none}
 .osep .ose-wm span{font-size:84px;font-weight:800;transform:rotate(-30deg);white-space:nowrap;color:#000;letter-spacing:.04em}
 .osep .ose-cab{display:flex;align-items:center;gap:12px;justify-content:center}
@@ -3965,7 +3983,7 @@ const OSE_CSS=`.osep{background:#fff;color:#111;font-family:Arial,Helvetica,sans
 .osep .ose-cab.esq{justify-content:flex-start}.osep .ose-cab.dir{flex-direction:row-reverse;justify-content:flex-start}.osep .ose-cab.cen{flex-direction:column;gap:4px}
 .osep .ose-cab .tx{flex:1;text-align:center}.osep .ose-cab.cen .tx{flex:none}
 .osep .ose-emp{font-size:10px;font-weight:400;color:#555;margin-top:2px;white-space:pre-line}
-@media print{.osep .ose-wm{position:fixed}.osep tr{break-inside:avoid;page-break-inside:avoid}body.imprimindo.pagA4{margin:0}body.imprimindo.pagA4 #printarea .osep{width:194mm}}
+@media print{.osep .ose-wm{position:fixed}.osep tr{break-inside:avoid;page-break-inside:avoid}body.imprimindo.pagA4{margin:0}}
 .osep .sub{text-align:center;font-weight:700;font-size:13px;background:var(--ose-sub,#f1f3f6)}
 .osep .lab{background:var(--ose-rot,#dfe6ef);font-weight:700;white-space:nowrap;width:1%}
 .osep .band{background:var(--ose-faixa,#1f3b63);color:var(--ose-faixa-t,#fff);font-weight:700;text-align:center;font-size:12.5px;letter-spacing:.06em}
@@ -3985,8 +4003,10 @@ const nomeItem=it=>{const p=get('produtos',it.pid);return it.desc||(p?p.nome:'')
 function oseDados(e){const o=Object.assign({},e.ose||{});const its=(e.itens||[]).map((it,i)=>Object.assign({},it,{i,setor:String(it.setor||(it.adicional?'ADICIONAIS':'OUTROS')).toUpperCase()}));
   const ordem=[...new Set([...(o.secoes&&o.secoes.length?o.secoes:[]),...SECOES_OSE,...its.map(x=>x.setor)])];return {o,its,ordem}}
 /* aparência da folha da OSE (cores, logo, marca d'água, dados da empresa): Configuração única, editada na aba "Aparência da impressão" */
-const OSEP_PAD={faixa:'#1f3b63',faixaT:'#ffffff',rot:'#dfe6ef',sub:'#f1f3f6',tit:'#111111',logo:'marca',logoPos:'esq',logoAlt:46,wm:'nenhum',wmTxt:'',wmOp:7,empresa:'',dados:'',titulo:'O.S.E — ORDEM DE SERVIÇO DE EQUIPAMENTOS',cod:true,assin:true,anot:4,com:true};
+const OSEP_PAD={faixa:'#1f3b63',faixaT:'#ffffff',rot:'#dfe6ef',sub:'#f1f3f6',tit:'#111111',logo:'marca',logoPos:'esq',logoAlt:46,wm:'nenhum',wmTxt:'',wmOp:7,wmTam:62,mSup:8,mInf:10,mEsq:8,mDir:8,empresa:'',dados:'',titulo:'O.S.E — ORDEM DE SERVIÇO DE EQUIPAMENTOS',cod:true,assin:true,anot:4,com:true};
 const oseP=()=>Object.assign({},OSEP_PAD,get('config','osePrint')||{});
+/* margens da folha A4 em pé (mm) e a área útil */
+function oseMarg(P){const m=(k,d)=>{const v=Number(P[k]);return Math.min(30,Math.max(0,isFinite(v)&&P[k]!==''&&P[k]!=null?v:d))};const t=m('mSup',8),b=m('mInf',10),l=m('mEsq',8),r=m('mDir',8);return {t,b,l,r,iw:210-l-r,ih:297-t-b}}
 function oseVars(c){return `--ose-faixa:${corOk(c.faixa)||OSEP_PAD.faixa};--ose-faixa-t:${corOk(c.faixaT)||OSEP_PAD.faixaT};--ose-rot:${corOk(c.rot)||OSEP_PAD.rot};--ose-sub:${corOk(c.sub)||OSEP_PAD.sub};--ose-tit:${corOk(c.tit)||OSEP_PAD.tit}`}
 function oseLogo(c){return c.logo==='nenhum'?'':c.logo==='proprio'?imgOk(c.logoImg):imgOk(marca().logo)}
 function oseHTML(e,cfgX){const P=cfgX||oseP();
@@ -3994,8 +4014,9 @@ function oseHTML(e,cfgX){const P=cfgX||oseP();
   const C=(l,v,s=1)=>`<td class="lab">${l}</td><td colspan="${s}">${esc(v||'')}</td>`;
   const tit=o.titulo||[e.numero,e.vendedor,e.cliente,e.local,periodoTxt(e)].filter(Boolean).join(' - ');
   const vale=its.filter(x=>nomeItem(x));const secs=ordem.filter(s=>vale.some(x=>x.setor===s));
-  const sec=s=>`<tr><td colspan="7" class="band">${esc(s)}</td></tr><tr><td class="hdr" style="width:7%">QTD</td><td class="hdr" colspan="3">EQUIPAMENTOS</td><td class="hdr">OBSERVAÇÕES</td><td class="hdr ck">SAÍDA</td><td class="hdr ck">RETORNO</td></tr>`
-    +vale.filter(x=>x.setor===s).map(x=>{const p=get('produtos',x.pid);return `<tr><td style="text-align:center;font-weight:700">${esc(x.qtd)}</td><td colspan="3">${esc(nomeItem(x))}${p&&P.cod!==false?` <span class="cod">${esc(p.codigo)}</span>`:''}${x.adicional?' <b>· ADICIONAL</b>':''}</td><td>${esc(x.obs||'')}</td><td class="ck">☐</td><td class="ck">☐</td></tr>`}).join('');
+  const qk=v=>esc(String(v)),vis={};
+  const sec=s=>`<tr data-qk="${qk('s|'+s)}"><td colspan="7" class="band">${esc(s)}</td></tr><tr><td class="hdr" style="width:7%">QTD</td><td class="hdr" colspan="3">EQUIPAMENTOS</td><td class="hdr">OBSERVAÇÕES</td><td class="hdr ck">SAÍDA</td><td class="hdr ck">RETORNO</td></tr>`
+    +vale.filter(x=>x.setor===s).map(x=>{const p=get('produtos',x.pid),kk='i|'+s+'|'+nomeItem(x);vis[kk]=(vis[kk]||0)+1;return `<tr data-qk="${qk(kk+'|'+vis[kk])}"><td style="text-align:center;font-weight:700">${esc(x.qtd)}</td><td colspan="3">${esc(nomeItem(x))}${p&&P.cod!==false?` <span class="cod">${esc(p.codigo)}</span>`:''}${x.adicional?' <b>· ADICIONAL</b>':''}</td><td>${esc(x.obs||'')}</td><td class="ck">☐</td><td class="ck">☐</td></tr>`}).join('');
   const cm=o.com||{},lg=oseLogo(P),lgA=Math.min(120,Math.max(24,n0(P.logoAlt)||46)),wmI=P.wm==='logo'?(imgOk(P.wmImg)||lg):'',wmT=P.wm==='texto'?(P.wmTxt||marca().nome||''):'';
   const hMont=o.horaMont||cm.horaMont||'',dMont=o.dataMont||cm.dataMont||(e.montagem?fDY(e.montagem):'');
   const emp=[P.empresa,P.dados].filter(Boolean).join('\n');
@@ -4003,7 +4024,7 @@ function oseHTML(e,cfgX){const P=cfgX||oseP();
   const vg=S.viagens.filter(v=>v.eventoId===e.id).sort((a,b)=>n0(b.saida&&b.saida.ts)-n0(a.saida&&a.saida.ts))[0],vgM=vg&&!ms.length&&!o.motorista?get('motoristas',vg.motoristaId):null;
   const motNomes=[...ms.map(m=>m.nome),o.motorista,vg&&!ms.length&&!o.motorista?vg.motoristaNome:''].filter(Boolean).join(', ');
   const motCel=[...ms.map(m=>m.telefone?(ms.length>1?m.nome.split(' ')[0]+': ':'')+m.telefone:''),o.motoristaCel,vgM&&vgM.telefone].filter(Boolean).join(' · ');
-  return `<div class="osek" style="${oseVars(P)}">${wmI||wmT?`<div class="ose-wm" data-wmi="${esc(wmI)}" data-wmt="${esc(wmT)}" data-wmo="${Math.min(30,Math.max(2,n0(P.wmOp)||7))}" style="opacity:${Math.min(30,Math.max(2,n0(P.wmOp)||7))/100}">${wmI?`<img src="${wmI}" alt="">`:`<span>${esc(wmT)}</span>`}</div>`:''}<table>
+  return `<div class="osek" style="${oseVars(P)}">${wmI||wmT?`<div class="ose-wm" data-wmi="${esc(wmI)}" data-wmt="${esc(wmT)}" data-wmo="${Math.min(30,Math.max(2,n0(P.wmOp)||7))}" data-wms="${Math.min(100,Math.max(15,n0(P.wmTam)||62))}" style="opacity:${Math.min(30,Math.max(2,n0(P.wmOp)||7))/100}">${wmI?`<img src="${wmI}" alt="">`:`<span>${esc(wmT)}</span>`}</div>`:''}<table>
   <tr><td colspan="7" class="ttl"><div class="ose-cab ${P.logoPos==='dir'?'dir':P.logoPos==='centro'?'cen':'esq'}">${lg?`<img src="${lg}" alt="" style="height:${lgA}px;max-width:${lgA*4}px">`:''}<div class="tx">${esc(P.titulo||OSEP_PAD.titulo)}${emp?`<div class="ose-emp">${esc(emp)}</div>`:''}</div>${lg&&P.logoPos!=='centro'?`<span style="width:${lgA*1.2}px"></span>`:''}</div></td></tr>
   <tr><td colspan="7" class="sub">${esc(tit)}</td></tr>
   <tr>${C('Nº OS',e.numero)}${C('Preparação',o.preparacao)}${C('Doca / baia',o.doca||(e.baia?'Baia '+e.baia:''),2)}</tr>
@@ -4017,13 +4038,14 @@ function oseHTML(e,cfgX){const P=cfgX||oseP();
   ${P.com!==false&&(cm.dataEvento||cm.horario||cm.pax||cm.responsavel)?`<tr>${C('Data do evento',cm.dataEvento)}${C('Horário do evento',cm.horario)}${C('Pax',cm.pax,2)}</tr>${cm.responsavel||cm.cel?`<tr>${C('Responsável no evento',[cm.responsavel,cm.cel].filter(Boolean).join(' · '),3)}${C('E-mail',cm.email,2)}</tr>`:''}`:''}
   <tr>${C('Status geral',o.statusGeral||String(e.status||'').toUpperCase(),3)}${C('Retorno previsto',e.retornoPrevisto?fDT(e.retornoPrevisto):'',2)}</tr>
   ${secs.length?secs.map(sec).join(''):'<tr><td colspan="7" style="text-align:center;padding:14px">Nenhum equipamento lançado na OSE.</td></tr>'}
-  ${n0(P.anot)>0?'<tr class="kt"><td colspan="7" class="band">ANOTAÇÕES DO DEPÓSITO / ADICIONAIS</td></tr>':''}
+  ${n0(P.anot)>0?'<tr class="kt" data-qk="anot"><td colspan="7" class="band">ANOTAÇÕES DO DEPÓSITO / ADICIONAIS</td></tr>':''}
   ${Array.from({length:Math.min(12,Math.max(0,n0(P.anot)))},()=>'<tr><td>&nbsp;</td><td colspan="3"></td><td></td><td class="ck">☐</td><td class="ck">☐</td></tr>').join('')}
-  ${P.assin!==false?'<tr><td colspan="2" class="sig">Separado por</td><td colspan="2" class="sig">Conferido na saída</td><td class="sig">Motorista</td><td colspan="2" class="sig">Recebido no retorno</td></tr>':''}
+  ${P.assin!==false?'<tr data-qk="sig"><td colspan="2" class="sig">Separado por</td><td colspan="2" class="sig">Conferido na saída</td><td class="sig">Motorista</td><td colspan="2" class="sig">Recebido no retorno</td></tr>':''}
   </table><div class="emit">Emitido em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})} · ${esc(P.empresa||sisNome())}</div></div>`}
-function pdfOSE(e){return baixarPDF(`OSE_${e.numero||e.id}_${String(e.nome||'').replace(/[^\w]+/g,'_').slice(0,40)}`,`<div class="osep">${oseHTML(e)}</div>`,OSE_CSS)}
-function imprimirOSE(e){if(!window.BTLOG_PROPRIO&&!ME.local)return pdfOSE(e);let pa=$('#printarea');if(!pa){pa=document.createElement('div');pa.id='printarea';document.body.appendChild(pa)}const bx=document.createElement('div');bx.style.cssText='position:fixed;left:-12000px;top:0;width:194mm;background:#fff';bx.innerHTML=`<style>${OSE_CSS}</style><div class="osep">${oseHTML(e)}</div>`;document.body.appendChild(bx);
-  const W=bx.getBoundingClientRect().width;paginar(bx.lastElementChild,W*281/194);pa.innerHTML=bx.lastElementChild.outerHTML;bx.remove();
+function pdfOSE(e){const P=oseP();return baixarPDF(`OSE_${e.numero||e.id}_${String(e.nome||'').replace(/[^\w]+/g,'_').slice(0,40)}`,`<div class="osep">${oseHTML(e,P)}</div>`,OSE_CSS,{marg:oseMarg(P),quebras:e.oseQuebras||[]})}
+function imprimirOSE(e){if(!window.BTLOG_PROPRIO&&!ME.local)return pdfOSE(e);let pa=$('#printarea');if(!pa){pa=document.createElement('div');pa.id='printarea';document.body.appendChild(pa)}const P=oseP(),M=oseMarg(P),bx=document.createElement('div');bx.style.cssText='position:fixed;left:-12000px;top:0;width:760px;background:#fff';bx.innerHTML=`<style>${OSE_CSS}</style><div class="osep">${oseHTML(e,P)}</div>`;document.body.appendChild(bx);
+  paginar(bx.lastElementChild,760*M.ih/M.iw,{forcar:new Set(e.oseQuebras||[])});pa.innerHTML=bx.lastElementChild.outerHTML;bx.remove();
+  let pst=$('#osepg');if(!pst){pst=document.createElement('style');pst.id='osepg';document.head.appendChild(pst)}pst.textContent=`@media print{@page{size:A4 portrait;margin:${M.t}mm ${M.r}mm ${M.b}mm ${M.l}mm}body.imprimindo.pagA4 #printarea .osep{width:760px;zoom:${(M.iw*96/25.4/760).toFixed(4)}}}`;
   document.body.classList.add('imprimindo','pagA4');const fim=()=>{document.body.classList.remove('imprimindo','pagA4');window.removeEventListener('afterprint',fim)};window.addEventListener('afterprint',fim);
   try{window.print()}catch(x){fim();pdfOSE(e)}}
 function baixarOSE(e){baixar(`OSE_${e.numero||e.id}.html`,`<!doctype html><html><head><meta charset="utf-8"><title>OSE ${esc(e.numero||'')}</title><style>body{margin:8mm}@page{size:A4;margin:8mm}${OSE_CSS}</style></head><body><div class="osep">${oseHTML(e)}</div><script>window.onload=()=>window.print()<\/script></body></html>`)}
@@ -4053,15 +4075,22 @@ V.ose=id=>{
       <h3 style="margin:12px 0 4px">Marca d'água</h3><div class="fgrid"><label class="f">Marca d'água<select class="i" data-ap="wm"><option value="nenhum" ${A.wm==='nenhum'?'selected':''}>Sem marca d'água</option><option value="logo" ${A.wm==='logo'?'selected':''}>Logo</option><option value="texto" ${A.wm==='texto'?'selected':''}>Texto</option></select></label>
         ${A.wm==='texto'?`<label class="f">Texto<input class="i" data-ap="wmTxt" value="${esc(A.wmTxt)}" placeholder="${esc(marca().nome||'BASE TÉCNICA')}"></label>`:''}
         ${A.wm==='logo'?`<div class="btn fileover">Outra imagem para a marca d'água (opcional)<input type="file" accept="image/*" id="apwm"></div>`:''}
-        ${A.wm!=='nenhum'?`<label class="f">Intensidade<input class="i" type="range" min="2" max="30" data-ap="wmOp" value="${n0(A.wmOp)||7}"></label>`:''}</div>
+        ${A.wm!=='nenhum'?`<label class="f">Intensidade<input class="i" type="range" min="2" max="30" data-ap="wmOp" value="${n0(A.wmOp)||7}"></label><label class="f">Tamanho da marca<input class="i" type="range" min="15" max="100" data-ap="wmTam" value="${n0(A.wmTam)||62}"></label>`:''}</div>
+      <h3 style="margin:12px 0 4px">Margens da folha (mm)</h3><p class="small muted" style="margin:0 0 6px">A folha é sempre A4 em pé. Margens maiores deixam menos linhas por folha.</p>
+      <div class="fgrid">${[['mSup','Superior'],['mInf','Inferior'],['mEsq','Esquerda'],['mDir','Direita']].map(([k,l])=>`<label class="f">${l}<input class="i" type="number" min="0" max="30" step="1" data-ap="${k}" value="${oseMarg(A)[{mSup:'t',mInf:'b',mEsq:'l',mDir:'r'}[k]]}"></label>`).join('')}</div>
       <h3 style="margin:12px 0 4px">O que aparece</h3>
       <label class="cor-l"><input type="checkbox" data-apc="com" ${A.com!==false?'checked':''}> Dados da OS comercial (data e horário do evento, pax, responsável)</label>
       <label class="cor-l"><input type="checkbox" data-apc="cod" ${A.cod!==false?'checked':''}> Código do equipamento ao lado do nome</label>
       <label class="cor-l"><input type="checkbox" data-apc="assin" ${A.assin!==false?'checked':''}> Campos de assinatura no fim</label>
       <label class="f" style="max-width:240px">Linhas em branco para anotações<input class="i" type="number" min="0" max="12" data-ap="anot" value="${n0(A.anot)}"></label>
       <div class="row" style="margin-top:12px"><button class="btn pri" id="apsv">Salvar aparência</button><button class="btn" id="appad">Voltar ao padrão</button><button class="btn" id="apdes">Descartar alterações</button></div></div>
-     <div class="card"><h2>Prévia com esta OS</h2><div class="osep os-paper" id="apprev">${oseHTML(e,A)}</div></div></div>`)}
-  if(aba==='folha'){view(`<div class="osep os-paper">${oseHTML(e)}</div>`);wmTela()}
+     <div class="card"><h2>Prévia com esta OS</h2><p class="small muted" style="margin:2px 0 6px">Como sai no PDF e na impressão, folha por folha.</p><div id="apprev"></div></div></div>`)}
+  if(aba==='folha'){const P=oseP(),M=oseMarg(P),nq=(e.oseQuebras||[]).length;
+    view(`<div class="row small" style="margin:-2px 0 6px;flex-wrap:wrap;gap:8px">${ed?`<button class="btn sm ${OSEV.qm?'pri':''}" id="oqm">✂ ${OSEV.qm?'Marcando quebras — clique numa linha (clique aqui para terminar)':'Marcar quebras de página'}</button>${nq?`<button class="btn sm" id="oqx">Tirar as ${nq} quebra${nq>1?'s':''} manuais</button>`:''}`:''}
+      <span class="muted">A4 em pé · margens ${M.t} / ${M.b} / ${M.l} / ${M.r} mm (sup. / inf. / esq. / dir.)${edAp?' — ajuste em 🎨 Aparência da impressão':''}. As quebras automáticas não cortam linhas e levam o título junto.</span></div><div id="opag"></div>`);
+    osePrevPag($('#opag'),e,P,ed&&OSEV.qm,k=>{const x=clone(get('eventos',id)),q=new Set(x.oseQuebras||[]);q.has(k)?q.delete(k):q.add(k);x.oseQuebras=[...q];put('eventos',x,{silent:true}).then(()=>render())});
+    if($('#oqm'))$('#oqm').onclick=()=>{OSEV.qm=!OSEV.qm;render()};
+    if($('#oqx'))armar($('#oqx'),'Clique de novo para tirar todas',async()=>{const x=clone(get('eventos',id));x.oseQuebras=[];await put('eventos',x,{silent:true});render()})}
   if(aba==='editar'){
     const sts=[...new Set(['',o.statusGeral||'',...Object.keys(OS_STATUS)])];
     const secHtml=s=>{const l=its.filter(x=>x.setor===s);return `<div class="card" data-sec="${esc(s)}"><div class="row" style="justify-content:space-between"><h2>${esc(s)} <span class="muted small">${l.length} ${l.length===1?'item':'itens'}</span></h2><div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:6px"><span class="small"><b>STATUS DO SETOR:</b></span><select class="i" data-oss="${esc(s)}" style="width:auto">${[...new Set([...OS_ST_SETOR,(o.setorStatus||{})[s]||''])].map(v=>`<option value="${esc(v)}" ${v===((o.setorStatus||{})[s]||'')?'selected':''}>${esc(v||'—')}</option>`).join('')}</select></label><button class="btn sm" data-addl="${esc(s)}">+ Linha</button></div></div>
@@ -4087,7 +4116,7 @@ V.ose=id=>{
   const salvar=async(fn,re)=>{const x=clone(get('eventos',id));x.ose=x.ose||{};x.itens=x.itens||[];fn(x);x.oseEditada=true;x.oseEditadaEm=Date.now();x.oseEditadaPor=ME.nome||'';await put('eventos',x,{silent:!re})};
   $$('[data-oa]').forEach(b=>b.onclick=()=>{OSEV.aba=b.dataset.oa;if(OSEV.aba!=='aparencia')OSEV.ap=null;render()});
   if($('#opcom'))$('#opcom').onclick=async ev=>{ev.target.disabled=true;await puxarComercial(id,false);ev.target.disabled=false};
-  if(aba==='aparencia'){const A=OSEV.ap,prev=()=>{const pv=$('#apprev');if(pv){pv.innerHTML=oseHTML(get('eventos',id),A);wmTela(pv)}};wmTela($('#apprev'));
+  if(aba==='aparencia'){const A=OSEV.ap,prev=()=>{const pv=$('#apprev');if(pv)osePrevPag(pv,get('eventos',id),A)};prev();
     $$('[data-ap]').forEach(i=>{i.oninput=()=>{A[i.dataset.ap]=i.type==='range'||i.type==='number'?n0(i.value):i.value;if(i.tagName==='SELECT')render();else prev()}});
     $$('[data-apc]').forEach(i=>i.onchange=()=>{A[i.dataset.apc]=i.checked;prev()});
     const up=(sel,k)=>{if($(sel))$(sel).onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{A[k]=await logoPNG(f,600);prev()}catch(x){toast('Não consegui ler a imagem')}}};up('#aplg','logoImg');up('#apwm','wmImg');
