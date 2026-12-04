@@ -805,10 +805,27 @@ let PDFLIB=null;
 function pdfLib(){if(window.html2pdf)return Promise.resolve(window.html2pdf);if(PDFLIB)return PDFLIB;
   PDFLIB=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';sc.onload=()=>window.html2pdf?ok(window.html2pdf):no(new Error('pdf'));sc.onerror=()=>{PDFLIB=null;no(new Error('Sem internet para gerar o PDF'))};document.head.appendChild(sc)});return PDFLIB}
 /* html = conteúdo da folha (sem <html>), css = estilos dela; paisagem opcional */
+/* marca d'água: sempre no centro de cada folha A4 em pé — desenhada numa imagem do tamanho da folha */
+const WMPNG={};
+function wmPNG(d){const k=JSON.stringify(d);if(WMPNG[k])return WMPNG[k];
+  return WMPNG[k]=new Promise(ok=>{const W=1240,H=1754,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.globalAlpha=(+d.op||7)/100;
+    const fim=()=>{try{ok(c.toDataURL('image/png'))}catch(e){ok('')}};
+    if(d.img){const im=new Image();if(!/^data:|^blob:/.test(d.img))im.crossOrigin='anonymous';im.onload=()=>{const r=Math.min(W*.62/im.naturalWidth,H*.62/im.naturalHeight),w=im.naturalWidth*r,h=im.naturalHeight*r;try{x.drawImage(im,(W-w)/2,(H-h)/2,w,h)}catch(e){}fim()};im.onerror=()=>ok('');im.src=d.img}
+    else{x.translate(W/2,H/2);x.rotate(-30*Math.PI/180);let f=150;x.font=`800 ${f}px Arial,Helvetica,sans-serif`;const t=d.txt||'';while(f>30&&x.measureText(t).width>W*1.05){f-=6;x.font=`800 ${f}px Arial,Helvetica,sans-serif`}
+      x.fillStyle='#000';x.textAlign='center';x.textBaseline='middle';x.fillText(t,0,0);fim()}})}
+function wmDados(el){return el&&{img:el.dataset.wmi||'',txt:el.dataset.wmt||'',op:el.dataset.wmo||7}}
+/* na tela, mostra a marca no centro de cada folha A4 (largura útil 194 mm de 210) */
+function wmTela(raiz){(raiz||document).querySelectorAll('.ose-wm[data-wmo]').forEach(async el=>{const u=await wmPNG(wmDados(el));if(!u||!el.isConnected)return;
+  el.classList.add('pg');el.style.backgroundImage=`url(${u})`;el.style.backgroundSize=`${210/194*100}% auto`;const w=el.clientWidth||760;el.style.backgroundPosition=`center ${-(8/194)*w}px`})}
 async function pdfBlob(html,css,o={}){const lib=await pdfLib();const box=document.createElement('div');
   box.style.cssText=`position:fixed;left:-12000px;top:0;width:${o.paisagem?1080:760}px;background:#fff;color:#111;z-index:-1`;box.innerHTML=`<style>${css||''}</style>${html}`;document.body.appendChild(box);
   try{await Promise.all([...box.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
-    return await lib().set({margin:[8,8,10,8],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','.sig','figure']}}).from(box.lastElementChild&&box.children.length===2?box.lastElementChild:box).outputPdf('blob')}
+    const wm=box.querySelector('.ose-wm[data-wmo]'),wmD=wmDados(wm),wmU=wm?await wmPNG(wmD):'';if(wmU)box.querySelectorAll('.ose-wm').forEach(x=>x.remove());
+    const job=lib().set({margin:[8,8,10,8],image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:o.paisagem?'landscape':'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','.sig','figure']}}).from(box.lastElementChild&&box.children.length===2?box.lastElementChild:box);
+    if(!wmU)return await job.outputPdf('blob');
+    const pdf=await job.toPdf().get('pdf'),n=pdf.internal.getNumberOfPages(),pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
+    for(let i=1;i<=n;i++){pdf.setPage(i);pdf.addImage(wmU,'PNG',0,0,pw,ph,'marca','FAST')}
+    return pdf.output('blob')}
   finally{box.remove()}}
 async function baixarPDF(nome,html,css,o){toast('Gerando o PDF…');try{const b=await pdfBlob(html,css,o);await baixar(nome.replace(/\.(html|pdf)$/i,'')+'.pdf',b);return true}catch(e){toast('Não consegui gerar o PDF ('+(e.message||e)+'). Use Imprimir › Salvar como PDF.');return false}}
 /* imprimir: abre a janela de impressão do sistema, onde se escolhe a impressora; com impressoras cadastradas, mostra antes qual usar */
@@ -3923,6 +3940,7 @@ const OSE_CSS=`.osep{background:#fff;color:#111;font-family:Arial,Helvetica,sans
 .osep .osek{position:relative}
 .osep .ose-wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;overflow:hidden}
 .osep .ose-wm img{max-width:62%;max-height:62%;object-fit:contain}
+.osep .ose-wm.pg{opacity:1!important;background-repeat:repeat-y;background-position:center top}.osep .ose-wm.pg>*{display:none}
 .osep .ose-wm span{font-size:84px;font-weight:800;transform:rotate(-30deg);white-space:nowrap;color:#000;letter-spacing:.04em}
 .osep .ose-cab{display:flex;align-items:center;gap:12px;justify-content:center}
 .osep .ose-cab img{object-fit:contain}
@@ -3967,7 +3985,7 @@ function oseHTML(e,cfgX){const P=cfgX||oseP();
   const vg=S.viagens.filter(v=>v.eventoId===e.id).sort((a,b)=>n0(b.saida&&b.saida.ts)-n0(a.saida&&a.saida.ts))[0],vgM=vg&&!ms.length&&!o.motorista?get('motoristas',vg.motoristaId):null;
   const motNomes=[...ms.map(m=>m.nome),o.motorista,vg&&!ms.length&&!o.motorista?vg.motoristaNome:''].filter(Boolean).join(', ');
   const motCel=[...ms.map(m=>m.telefone?(ms.length>1?m.nome.split(' ')[0]+': ':'')+m.telefone:''),o.motoristaCel,vgM&&vgM.telefone].filter(Boolean).join(' · ');
-  return `<div class="osek" style="${oseVars(P)}">${wmI||wmT?`<div class="ose-wm" style="opacity:${Math.min(30,Math.max(2,n0(P.wmOp)||7))/100}">${wmI?`<img src="${wmI}" alt="">`:`<span>${esc(wmT)}</span>`}</div>`:''}<table>
+  return `<div class="osek" style="${oseVars(P)}">${wmI||wmT?`<div class="ose-wm" data-wmi="${esc(wmI)}" data-wmt="${esc(wmT)}" data-wmo="${Math.min(30,Math.max(2,n0(P.wmOp)||7))}" style="opacity:${Math.min(30,Math.max(2,n0(P.wmOp)||7))/100}">${wmI?`<img src="${wmI}" alt="">`:`<span>${esc(wmT)}</span>`}</div>`:''}<table>
   <tr><td colspan="7" class="ttl"><div class="ose-cab ${P.logoPos==='dir'?'dir':P.logoPos==='centro'?'cen':'esq'}">${lg?`<img src="${lg}" alt="" style="height:${lgA}px;max-width:${lgA*4}px">`:''}<div class="tx">${esc(P.titulo||OSEP_PAD.titulo)}${emp?`<div class="ose-emp">${esc(emp)}</div>`:''}</div>${lg&&P.logoPos!=='centro'?`<span style="width:${lgA*1.2}px"></span>`:''}</div></td></tr>
   <tr><td colspan="7" class="sub">${esc(tit)}</td></tr>
   <tr>${C('Nº OS',e.numero)}${C('Preparação',o.preparacao)}${C('Doca / baia',o.doca||(e.baia?'Baia '+e.baia:''),2)}</tr>
@@ -4024,7 +4042,7 @@ V.ose=id=>{
       <label class="f" style="max-width:240px">Linhas em branco para anotações<input class="i" type="number" min="0" max="12" data-ap="anot" value="${n0(A.anot)}"></label>
       <div class="row" style="margin-top:12px"><button class="btn pri" id="apsv">Salvar aparência</button><button class="btn" id="appad">Voltar ao padrão</button><button class="btn" id="apdes">Descartar alterações</button></div></div>
      <div class="card"><h2>Prévia com esta OS</h2><div class="osep os-paper" id="apprev">${oseHTML(e,A)}</div></div></div>`)}
-  if(aba==='folha')view(`<div class="osep os-paper">${oseHTML(e)}</div>`);
+  if(aba==='folha'){view(`<div class="osep os-paper">${oseHTML(e)}</div>`);wmTela()}
   if(aba==='editar'){
     const sts=[...new Set(['',o.statusGeral||'',...Object.keys(OS_STATUS)])];
     const secHtml=s=>{const l=its.filter(x=>x.setor===s);return `<div class="card" data-sec="${esc(s)}"><div class="row" style="justify-content:space-between"><h2>${esc(s)} <span class="muted small">${l.length} ${l.length===1?'item':'itens'}</span></h2><div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:6px"><span class="small"><b>STATUS DO SETOR:</b></span><select class="i" data-oss="${esc(s)}" style="width:auto">${[...new Set([...OS_ST_SETOR,(o.setorStatus||{})[s]||''])].map(v=>`<option value="${esc(v)}" ${v===((o.setorStatus||{})[s]||'')?'selected':''}>${esc(v||'—')}</option>`).join('')}</select></label><button class="btn sm" data-addl="${esc(s)}">+ Linha</button></div></div>
@@ -4050,7 +4068,7 @@ V.ose=id=>{
   const salvar=async(fn,re)=>{const x=clone(get('eventos',id));x.ose=x.ose||{};x.itens=x.itens||[];fn(x);x.oseEditada=true;x.oseEditadaEm=Date.now();x.oseEditadaPor=ME.nome||'';await put('eventos',x,{silent:!re})};
   $$('[data-oa]').forEach(b=>b.onclick=()=>{OSEV.aba=b.dataset.oa;if(OSEV.aba!=='aparencia')OSEV.ap=null;render()});
   if($('#opcom'))$('#opcom').onclick=async ev=>{ev.target.disabled=true;await puxarComercial(id,false);ev.target.disabled=false};
-  if(aba==='aparencia'){const A=OSEV.ap,prev=()=>{const pv=$('#apprev');if(pv)pv.innerHTML=oseHTML(get('eventos',id),A)};
+  if(aba==='aparencia'){const A=OSEV.ap,prev=()=>{const pv=$('#apprev');if(pv){pv.innerHTML=oseHTML(get('eventos',id),A);wmTela(pv)}};wmTela($('#apprev'));
     $$('[data-ap]').forEach(i=>{i.oninput=()=>{A[i.dataset.ap]=i.type==='range'||i.type==='number'?n0(i.value):i.value;if(i.tagName==='SELECT')render();else prev()}});
     $$('[data-apc]').forEach(i=>i.onchange=()=>{A[i.dataset.apc]=i.checked;prev()});
     const up=(sel,k)=>{if($(sel))$(sel).onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{A[k]=await logoPNG(f,600);prev()}catch(x){toast('Não consegui ler a imagem')}}};up('#aplg','logoImg');up('#apwm','wmImg');
