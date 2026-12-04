@@ -3806,6 +3806,20 @@ function lerCabecalhoOSE(rows){const o={titulo:(rows[0]||[])[0]||'',preparacao:(
   for(const r of rows.slice(3,12))for(let i=0;i<r.length;i++){const c=String(r[i]||'');if(!c.includes(':'))continue;const lab=norm(c.split(':')[0]);const k=M.find(x=>lab.startsWith(x[0]));if(!k)continue;
     let v=c.slice(c.indexOf(':')+1).trim();if(!v)for(let j=i+1;j<r.length;j++){const d=String(r[j]||'').trim();if(!d)continue;if(/:\s*$/.test(d))break;v=d;break}o[k[1]]=v}
   return o}
+/* dados da aba "O.S Comercial" (a OS matriz): data e hora de montagem, data e horário do evento, pax, responsável, celular e e-mail */
+const semInfo=v=>{v=String(v||'').trim();return /^(n[aã]o informad|a definir|-+$|\?+$)/i.test(v)?'':v};
+function lerComercial(com,yy){
+  const campo=lab=>{for(const r of com)for(let i=0;i<r.length;i++){if(norm(r[i]).startsWith(norm(lab))){const v=r[i].slice(r[i].indexOf(':')+1).trim();return semInfo((v||(r[i+1]&&!/:\s*$/.test(r[i+1])?r[i+1]:(r[i+2]||''))).trim())}}return ''};
+  const mont=campo('Data e horário de montagem')||campo('Data e horario de montagem')||campo('Data de montagem'),dm=dataBR(mont,yy),hm=/\d{1,2}\s*[hH:]\s*\d{0,2}/.test(mont.replace(/\d{1,2}[\/.]\d{1,2}([\/.]\d{2,4})?/g,''))?horaBR(mont.replace(/\d{1,2}[\/.]\d{1,2}([\/.]\d{2,4})?/g,'')):'';
+  const rr=com.find(r=>norm(r[0]||'').startsWith('responsavel'))||[];const cel=semInfo(((rr.slice(1).find(c=>/\d{4}/.test(c))||'').replace(/^[^:]*:/,'')).trim());const em=semInfo(((rr.find(c=>/^\s*e-?mail/i.test(c))||'').replace(/^[^:]*:/,'')).trim());
+  return {dataMont:dm?fDY(dm):'',horaMont:hm,montTxt:mont,dataEvento:campo('Data do evento'),horario:campo('Horário do evento')||campo('Horario do evento'),pax:campo('Número de Pax')||campo('Numero de Pax'),
+    responsavel:campo('Responsável'),cel,email:/@/.test(em)?em:'',nomeEvento:campo('Nome do Evento'),envio:campo('Data do envio')}}
+/* atualiza só o cabeçalho com a OS comercial (não mexe nos itens nem na OSE editada) */
+async function puxarComercial(id,silencioso){const e=get('eventos',id);if(!e||!e.driveFileId)return false;const mcp=await useCap('mcp');if(!mcp)return false;
+  try{const r=await mcp.callTool(GSHEETS,'get_values',{spreadsheetId:e.driveFileId,range:"'O.S Comercial'!A1:E60"},{cache:false});const com=((r.payload&&r.payload.values)||[]).map(x=>x.map(c=>String(c==null?'':c)));if(!com.length)return false;
+    const yy=2000+(parseInt(String(e.numero).slice(3,5))||new Date().getFullYear()%100);const cm=lerComercial(com,yy);const x=clone(get('eventos',id));x.ose=x.ose||{};x.ose.com=Object.assign({},cm,{lidoEm:Date.now()});
+    if(!x.ose.dataMont&&cm.dataMont)x.ose.dataMont=cm.dataMont;if(!x.ose.horaMont&&cm.horaMont)x.ose.horaMont=cm.horaMont;if((!x.nome||/^n[aã]o informad/i.test(x.nome))&&cm.nomeEvento)x.nome=cm.nomeEvento;
+    await put('eventos',x,{silent:true});if(!silencioso)toast('Dados da OS comercial atualizados');return true}catch(err){if(!silencioso)toast('Não consegui ler a OS comercial: '+msgMcp(err,'Google Planilhas'));return false}}
 async function importarOS(fileId,opt={}){
   const o=get('osdrive',fileId);const mcp=await useCap('mcp');if(!o||!mcp){if(!opt.auto)toast('Conector indisponível');return null}
   const ex=evDaOS(o);if(opt.auto&&protegida(ex))return null;
@@ -3827,11 +3841,12 @@ async function importarOS(fileId,opt={}){
     else{itens.forEach(it=>{const v=velhos.find(x=>mesmo(x,it));if(v){if(v.conf)it.conf=v.conf;if(v.ret)it.ret=v.ret}});velhos.filter(v=>v.adicional&&!itens.some(it=>mesmo(v,it))).forEach(v=>itens.push(v))}
     const rr=com.find(r=>norm(r[0]||'').startsWith('responsavel'));const tel=rr?(rr.slice(1).find(c=>/\d{4}/.test(c))||''):'';
     const iI=com.findIndex(r=>norm(r[0]||'')==='itens');const comercial=iI>=0?com.slice(iI+1).map(r=>(r[0]||'').trim()).filter(Boolean).slice(0,200):[];
+    const cm=lerComercial(com,yy);if(!cab.dataMont&&cm.dataMont)cab.dataMont=cm.dataMont;if(!cab.horaMont&&cm.horaMont)cab.horaMont=cm.horaMont;
     const lr=campo('Local de Realização');const cargaGerada=dMont?dMont+'T'+hMont:'';const cargaAuto=!ev.cargaInicio||ev.cargaInicio===ev.cargaAuto;
-    Object.assign(ev,{numero:o.numero,vendedor:o.sigla,nome:campo('Nome do Evento')||ev.nome||o.cliente,cliente:campo('Empresa')||ev.cliente||o.cliente,local:(lr||o.local).split(' - ')[0].trim(),
+    Object.assign(ev,{numero:o.numero,vendedor:o.sigla,nome:cm.nomeEvento||(ev.nome&&!/^n[aã]o informad/i.test(ev.nome)?ev.nome:'')||o.cliente,cliente:campo('Empresa')||ev.cliente||o.cliente,local:(lr||o.local).split(' - ')[0].trim(),
       endereco:lr.split(' - ').slice(1).join(' - ').trim()||ev.endereco||'',contato:[campo('Responsável'),tel].filter(Boolean).join(' · ')||ev.contato||'',
       eventoInicio:dEvs[0]||p0,eventoFim:dEvs[dEvs.length-1]||p1||dEvs[0]||p0,montagem:dMont,driveFileId:fileId,driveUrl:o.url,versaoOS:o.versao,driveModificado:o.modificado,driveStatus:st,itens,
-      ose:Object.assign({},cab,{secoes,comercial,importadoEm:Date.now()})});
+      ose:Object.assign({},cab,{secoes,comercial,com:Object.assign({},cm,{lidoEm:Date.now()}),importadoEm:Date.now()})});
     if(dTerm)ev.desmontagem=dTerm;if(cargaAuto&&cargaGerada){ev.cargaInicio=cargaGerada;ev.cargaAuto=cargaGerada}
     if(ex&&ex.driveStatus!==st&&OS_STATUS[st])ev.status=OS_STATUS[st];
     if(!ev.baia){const m=String(cab.doca||'').match(/(\d+)/);if(m&&S.baias.some(b=>String(b.numero)===m[1]))ev.baia=m[1]}
@@ -3875,11 +3890,21 @@ const OSE_CAMPOS=[['referencia','Referência'],['alturaPerm','Altura perm.'],['d
 const OSE_CSS=`.osep{background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif}
 .osep table{border-collapse:collapse;width:100%;font-size:11.5px;color:#111}
 .osep td{border:1px solid #8a9099;padding:4px 6px;vertical-align:top;color:#111;background:#fff;text-transform:none;letter-spacing:0;position:static}
-.osep .ttl{font-size:17px;font-weight:700;text-align:center;padding:8px}
-.osep .sub{text-align:center;font-weight:700;font-size:13px;background:#f1f3f6}
-.osep .lab{background:#dfe6ef;font-weight:700;white-space:nowrap;width:1%}
-.osep .band{background:#1f3b63;color:#fff;font-weight:700;text-align:center;font-size:12.5px;letter-spacing:.06em}
-.osep .hdr{background:#dfe6ef;font-weight:700;text-align:center}
+.osep .ttl{font-size:17px;font-weight:700;text-align:center;padding:8px;color:var(--ose-tit,#111)}
+.osep .osek{position:relative}
+.osep .ose-wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;overflow:hidden}
+.osep .ose-wm img{max-width:62%;max-height:62%;object-fit:contain}
+.osep .ose-wm span{font-size:84px;font-weight:800;transform:rotate(-30deg);white-space:nowrap;color:#000;letter-spacing:.04em}
+.osep .ose-cab{display:flex;align-items:center;gap:12px;justify-content:center}
+.osep .ose-cab img{object-fit:contain}
+.osep .ose-cab.esq{justify-content:flex-start}.osep .ose-cab.dir{flex-direction:row-reverse;justify-content:flex-start}.osep .ose-cab.cen{flex-direction:column;gap:4px}
+.osep .ose-cab .tx{flex:1;text-align:center}.osep .ose-cab.cen .tx{flex:none}
+.osep .ose-emp{font-size:10px;font-weight:400;color:#555;margin-top:2px;white-space:pre-line}
+@media print{.osep .ose-wm{position:fixed}}
+.osep .sub{text-align:center;font-weight:700;font-size:13px;background:var(--ose-sub,#f1f3f6)}
+.osep .lab{background:var(--ose-rot,#dfe6ef);font-weight:700;white-space:nowrap;width:1%}
+.osep .band{background:var(--ose-faixa,#1f3b63);color:var(--ose-faixa-t,#fff);font-weight:700;text-align:center;font-size:12.5px;letter-spacing:.06em}
+.osep .hdr{background:var(--ose-rot,#dfe6ef);font-weight:700;text-align:center}
 .osep .ck{text-align:center;width:58px;font-size:15px}
 .osep .hdr.ck{font-size:11px}
 .osep .cod{font-family:monospace;color:#555;font-size:10.5px}
@@ -3894,29 +3919,38 @@ document.head.insertAdjacentHTML('beforeend',`<style>${OSE_CSS}
 const nomeItem=it=>{const p=get('produtos',it.pid);return it.desc||(p?p.nome:'')};
 function oseDados(e){const o=Object.assign({},e.ose||{});const its=(e.itens||[]).map((it,i)=>Object.assign({},it,{i,setor:String(it.setor||(it.adicional?'ADICIONAIS':'OUTROS')).toUpperCase()}));
   const ordem=[...new Set([...(o.secoes&&o.secoes.length?o.secoes:[]),...SECOES_OSE,...its.map(x=>x.setor)])];return {o,its,ordem}}
-function oseHTML(e){
+/* aparência da folha da OSE (cores, logo, marca d'água, dados da empresa): Configuração única, editada na aba "Aparência da impressão" */
+const OSEP_PAD={faixa:'#1f3b63',faixaT:'#ffffff',rot:'#dfe6ef',sub:'#f1f3f6',tit:'#111111',logo:'marca',logoPos:'esq',logoAlt:46,wm:'nenhum',wmTxt:'',wmOp:7,empresa:'',dados:'',titulo:'O.S.E — ORDEM DE SERVIÇO DE EQUIPAMENTOS',cod:true,assin:true,anot:4,com:true};
+const oseP=()=>Object.assign({},OSEP_PAD,get('config','osePrint')||{});
+function oseVars(c){return `--ose-faixa:${corOk(c.faixa)||OSEP_PAD.faixa};--ose-faixa-t:${corOk(c.faixaT)||OSEP_PAD.faixaT};--ose-rot:${corOk(c.rot)||OSEP_PAD.rot};--ose-sub:${corOk(c.sub)||OSEP_PAD.sub};--ose-tit:${corOk(c.tit)||OSEP_PAD.tit}`}
+function oseLogo(c){return c.logo==='nenhum'?'':c.logo==='proprio'?imgOk(c.logoImg):imgOk(marca().logo)}
+function oseHTML(e,cfgX){const P=cfgX||oseP();
   const {o,its,ordem}=oseDados(e);const vs=(e.veiculos||[]).map(i=>get('veiculos',i)).filter(Boolean),ms=(e.motoristas||[]).map(i=>get('motoristas',i)).filter(Boolean);
   const C=(l,v,s=1)=>`<td class="lab">${l}</td><td colspan="${s}">${esc(v||'')}</td>`;
   const tit=o.titulo||[e.numero,e.vendedor,e.cliente,e.local,periodoTxt(e)].filter(Boolean).join(' - ');
   const vale=its.filter(x=>nomeItem(x));const secs=ordem.filter(s=>vale.some(x=>x.setor===s));
   const sec=s=>`<tr><td colspan="7" class="band">${esc(s)}</td></tr><tr><td class="hdr" style="width:7%">QTD</td><td class="hdr" colspan="3">EQUIPAMENTOS</td><td class="hdr">OBSERVAÇÕES</td><td class="hdr ck">SAÍDA</td><td class="hdr ck">RETORNO</td></tr>`
-    +vale.filter(x=>x.setor===s).map(x=>{const p=get('produtos',x.pid);return `<tr><td style="text-align:center;font-weight:700">${esc(x.qtd)}</td><td colspan="3">${esc(nomeItem(x))}${p?` <span class="cod">${esc(p.codigo)}</span>`:''}${x.adicional?' <b>· ADICIONAL</b>':''}</td><td>${esc(x.obs||'')}</td><td class="ck">☐</td><td class="ck">☐</td></tr>`}).join('');
-  return `<table>
-  <tr><td colspan="7" class="ttl">O.S.E — ORDEM DE SERVIÇO DE EQUIPAMENTOS</td></tr>
+    +vale.filter(x=>x.setor===s).map(x=>{const p=get('produtos',x.pid);return `<tr><td style="text-align:center;font-weight:700">${esc(x.qtd)}</td><td colspan="3">${esc(nomeItem(x))}${p&&P.cod!==false?` <span class="cod">${esc(p.codigo)}</span>`:''}${x.adicional?' <b>· ADICIONAL</b>':''}</td><td>${esc(x.obs||'')}</td><td class="ck">☐</td><td class="ck">☐</td></tr>`}).join('');
+  const cm=o.com||{},lg=oseLogo(P),lgA=Math.min(120,Math.max(24,n0(P.logoAlt)||46)),wmI=P.wm==='logo'?(imgOk(P.wmImg)||lg):'',wmT=P.wm==='texto'?(P.wmTxt||marca().nome||''):'';
+  const hMont=o.horaMont||cm.horaMont||'',dMont=o.dataMont||cm.dataMont||(e.montagem?fDY(e.montagem):'');
+  const emp=[P.empresa,P.dados].filter(Boolean).join('\n');
+  return `<div class="osek" style="${oseVars(P)}">${wmI||wmT?`<div class="ose-wm" style="opacity:${Math.min(30,Math.max(2,n0(P.wmOp)||7))/100}">${wmI?`<img src="${wmI}" alt="">`:`<span>${esc(wmT)}</span>`}</div>`:''}<table>
+  <tr><td colspan="7" class="ttl"><div class="ose-cab ${P.logoPos==='dir'?'dir':P.logoPos==='centro'?'cen':'esq'}">${lg?`<img src="${lg}" alt="" style="height:${lgA}px;max-width:${lgA*4}px">`:''}<div class="tx">${esc(P.titulo||OSEP_PAD.titulo)}${emp?`<div class="ose-emp">${esc(emp)}</div>`:''}</div>${lg&&P.logoPos!=='centro'?`<span style="width:${lgA*1.2}px"></span>`:''}</div></td></tr>
   <tr><td colspan="7" class="sub">${esc(tit)}</td></tr>
   <tr>${C('Nº OS',e.numero)}${C('Preparação',o.preparacao)}${C('Doca / baia',o.doca||(e.baia?'Baia '+e.baia:''),2)}</tr>
   <tr>${C('Evento',e.nome,3)}${C('Cliente',e.cliente,2)}</tr>
   <tr>${C('Local',[e.local,e.endereco].filter(Boolean).join(' – '),3)}${C('Contato',e.contato,2)}</tr>
   <tr>${C('Referência',o.referencia,3)}${C('Altura perm.',o.alturaPerm,2)}</tr>
-  <tr>${C('Data mont.',o.dataMont||(e.montagem?fDY(e.montagem):''))}${C('Hora mont.',o.horaMont)}${C('Saída do galpão',e.cargaInicio?fDT(e.cargaInicio):'',2)}</tr>
+  <tr>${C('Data mont.',dMont)}${C('Hora mont.',hMont)}${C('Saída do galpão',e.cargaInicio?fDT(e.cargaInicio):'',2)}</tr>
   <tr>${C('Período',o.periodo||periodoTxt(e))}${C('Data término',o.dataTermino||(e.desmontagem?fDY(e.desmontagem):''))}${C('Hora desm.',o.horaDesm,2)}</tr>
   <tr>${C('Veículos',[o.veiculos,vs.map(v=>v.placa+(v.tipo?' ('+v.tipo+')':'')).join(', ')].filter(Boolean).join(' · '),3)}${C('Motoristas',ms.map(m=>m.nome+(m.telefone?' '+m.telefone:'')).join(', '),2)}</tr>
+  ${P.com!==false&&(cm.dataEvento||cm.horario||cm.pax||cm.responsavel)?`<tr>${C('Data do evento',cm.dataEvento)}${C('Horário do evento',cm.horario)}${C('Pax',cm.pax,2)}</tr>${cm.responsavel||cm.cel?`<tr>${C('Responsável no evento',[cm.responsavel,cm.cel].filter(Boolean).join(' · '),3)}${C('E-mail',cm.email,2)}</tr>`:''}`:''}
   <tr>${C('Status geral',o.statusGeral||String(e.status||'').toUpperCase(),3)}${C('Retorno previsto',e.retornoPrevisto?fDT(e.retornoPrevisto):'',2)}</tr>
   ${secs.length?secs.map(sec).join(''):'<tr><td colspan="7" style="text-align:center;padding:14px">Nenhum equipamento lançado na OSE.</td></tr>'}
-  <tr><td colspan="7" class="band">ANOTAÇÕES DO DEPÓSITO / ADICIONAIS</td></tr>
-  ${[0,1,2,3].map(()=>'<tr><td>&nbsp;</td><td colspan="3"></td><td></td><td class="ck">☐</td><td class="ck">☐</td></tr>').join('')}
-  <tr><td colspan="2" class="sig">Separado por</td><td colspan="2" class="sig">Conferido na saída</td><td class="sig">Motorista</td><td colspan="2" class="sig">Recebido no retorno</td></tr>
-  </table><div class="emit">Emitido em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})} · ${esc(sisNome())}</div>`}
+  ${n0(P.anot)>0?'<tr><td colspan="7" class="band">ANOTAÇÕES DO DEPÓSITO / ADICIONAIS</td></tr>':''}
+  ${Array.from({length:Math.min(12,Math.max(0,n0(P.anot)))},()=>'<tr><td>&nbsp;</td><td colspan="3"></td><td></td><td class="ck">☐</td><td class="ck">☐</td></tr>').join('')}
+  ${P.assin!==false?'<tr><td colspan="2" class="sig">Separado por</td><td colspan="2" class="sig">Conferido na saída</td><td class="sig">Motorista</td><td colspan="2" class="sig">Recebido no retorno</td></tr>':''}
+  </table><div class="emit">Emitido em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})} · ${esc(P.empresa||sisNome())}</div></div>`}
 function imprimirOSE(e){let pa=$('#printarea');if(!pa){pa=document.createElement('div');pa.id='printarea';document.body.appendChild(pa)}pa.innerHTML=`<div class="osep">${oseHTML(e)}</div>`;
   document.body.classList.add('imprimindo');const fim=()=>{document.body.classList.remove('imprimindo');window.removeEventListener('afterprint',fim)};window.addEventListener('afterprint',fim);
   try{window.print()}catch(x){fim();baixarOSE(e)}}
@@ -3926,12 +3960,35 @@ V.ose=id=>{
   const e=get('eventos',id);if(!e){view('<div class="empty">OS não encontrada. <a href="#os">Voltar às ordens de serviço</a></div>');return}
   const ed=pode('os')||pode('cadastro');const {o,its,ordem}=oseDados(e);const od=e.driveFileId&&get('osdrive',e.driveFileId);
   const mudou=od&&e.oseEditada&&e.driveModificado&&od.modificado!==e.driveModificado;const com=o.comercial||[];
-  let aba=OSEV.aba;if(aba==='editar'&&!ed)aba='folha';if(aba==='prop'&&!com.length)aba='folha';
+  let aba=OSEV.aba;if(aba==='editar'&&!ed)aba='folha';if(aba==='prop'&&!com.length)aba='folha';const edAp=pode('config')||pode('os');if(aba==='aparencia'&&!edAp)aba='folha';
+  if(e.driveFileId&&!o.com&&!OSEV['pc'+id]){OSEV['pc'+id]=1;puxarComercial(id,true)}
   view(`<div class="head"><div><a href="#os" class="small">← Ordens de serviço</a><h1>O.S.E · ${esc(e.numero||'sem número')}</h1><p>${esc(e.nome)} · ${esc(e.cliente||'')} · ${esc(e.local||'')} ${stChip(e.status)}</p></div>
    <div class="row"><button class="btn pri" id="oprint">Imprimir</button><button class="btn" id="ohtml">Baixar para imprimir</button><button class="btn" id="oxls">Planilha no padrão da OS</button><button class="btn" id="oes">Entrada e saída</button>${vtDoEvento(e)?`<a class="btn" href="#venues" id="ovt">Guia de VT do local</a>`:''}${e.driveFileId?`<a class="btn" href="${urlOk(e.driveUrl||(od&&od.url)||'')}" target="_blank" rel="noopener">Abrir no Drive ↗</a>`:''}</div></div>
    <div class="row small">${e.driveFileId?`<span class="chip c-acc">Vinda do Drive${o.importadoEm?' · lida em '+new Date(o.importadoEm).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):''}</span>`:'<span class="chip">Criada no sistema</span>'}${e.oseEditada?`<span class="chip c-info">Editada no sistema${e.oseEditadaPor?' por '+esc(e.oseEditadaPor):''}</span>`:''}<span class="muted">${its.filter(x=>nomeItem(x)).length} itens · ${its.filter(x=>x.pid).length} ligados ao estoque</span></div>
    ${mudou?`<div class="alert warn"><span class="bar"></span><div style="flex:1"><b>A OS mudou no Drive depois da edição feita aqui</b><span class="small">Como a OSE foi editada no sistema, a atualização automática não sobrescreve. Se quiser a versão do Drive, substitua.</span></div>${pode('os')?'<button class="btn" id="orep">Substituir pela do Drive</button>':''}</div>`:''}
-   <div class="seg"><button data-oa="folha" class="${aba==='folha'?'on':''}">Folha para impressão</button>${ed?`<button data-oa="editar" class="${aba==='editar'?'on':''}">Editar OSE</button>`:''}${com.length?`<button data-oa="prop" class="${aba==='prop'?'on':''}">Proposta comercial (${com.length})</button>`:''}</div>`);
+   <div class="seg"><button data-oa="folha" class="${aba==='folha'?'on':''}">Folha para impressão</button>${ed?`<button data-oa="editar" class="${aba==='editar'?'on':''}">Editar OSE</button>`:''}${com.length?`<button data-oa="prop" class="${aba==='prop'?'on':''}">Proposta comercial (${com.length})</button>`:''}${edAp?`<button data-oa="aparencia" class="${aba==='aparencia'?'on':''}">🎨 Aparência da impressão</button>`:''}</div>`);
+  if(aba==='folha'&&e.driveFileId&&ed)view(`<div class="row small" style="margin:-4px 0 6px"><button class="btn sm" id="opcom">↻ Puxar de novo os dados da OS comercial</button><span class="muted">${o.com&&o.com.lidoEm?'Lidos em '+new Date(o.com.lidoEm).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+': data e hora de montagem, data e horário do evento, pax e responsável.':'Data e hora de montagem, data e horário do evento, pax e responsável vêm da aba O.S Comercial.'}</span></div>`);
+  if(aba==='aparencia'){if(!OSEV.ap)OSEV.ap=oseP();const A=OSEV.ap;const cor=(k,l)=>`<label class="f">${l}<input class="i" type="color" data-ap="${k}" value="${esc(corOk(A[k])||OSEP_PAD[k])}" style="height:40px;padding:3px"></label>`;
+    view(`<div class="grid g2" style="align-items:start"><div class="card"><h2>Aparência da folha da OSE</h2><p class="small muted" style="margin-top:2px">Vale para a impressão de todas as OSE. A estrutura da folha continua a mesma da planilha (cabeçalho, seções, saída e retorno); aqui muda só a identidade da empresa.</p>
+      <div class="fgrid"><label class="f" style="grid-column:1/-1">Título da folha<input class="i" data-ap="titulo" value="${esc(A.titulo)}"></label>
+      <label class="f">Nome da empresa<input class="i" data-ap="empresa" value="${esc(A.empresa)}" placeholder="Ex.: Base Técnica"></label>
+      <label class="f">Dados da empresa (endereço, CNPJ, telefone)<textarea class="i" data-ap="dados" rows="2" placeholder="Rua…, nº · São Paulo/SP · (11) …">${esc(A.dados)}</textarea></label></div>
+      <h3 style="margin:12px 0 4px">Cores</h3><div class="fgrid">${cor('faixa','Faixas das seções')}${cor('faixaT','Texto das faixas')}${cor('rot','Rótulos e cabeçalhos')}${cor('sub','Linha do título da OS')}${cor('tit','Título da folha')}</div>
+      <h3 style="margin:12px 0 4px">Logo</h3><div class="fgrid"><label class="f">Logo<select class="i" data-ap="logo"><option value="marca" ${A.logo==='marca'?'selected':''}>Logo da empresa (Configurações › Marca)</option><option value="proprio" ${A.logo==='proprio'?'selected':''}>Outro logo só para a OSE</option><option value="nenhum" ${A.logo==='nenhum'?'selected':''}>Sem logo</option></select></label>
+        <label class="f">Posição<select class="i" data-ap="logoPos">${[['esq','À esquerda do título'],['dir','À direita do título'],['centro','Acima do título, centralizado']].map(([v,l])=>`<option value="${v}" ${A.logoPos===v?'selected':''}>${l}</option>`).join('')}</select></label>
+        <label class="f">Tamanho do logo<input class="i" type="range" min="24" max="120" data-ap="logoAlt" value="${n0(A.logoAlt)||46}"></label>
+        ${A.logo==='proprio'?`<div class="btn fileover">Escolher o logo (PNG com fundo transparente)<input type="file" accept="image/*" id="aplg"></div>`:''}</div>
+      <h3 style="margin:12px 0 4px">Marca d'água</h3><div class="fgrid"><label class="f">Marca d'água<select class="i" data-ap="wm"><option value="nenhum" ${A.wm==='nenhum'?'selected':''}>Sem marca d'água</option><option value="logo" ${A.wm==='logo'?'selected':''}>Logo</option><option value="texto" ${A.wm==='texto'?'selected':''}>Texto</option></select></label>
+        ${A.wm==='texto'?`<label class="f">Texto<input class="i" data-ap="wmTxt" value="${esc(A.wmTxt)}" placeholder="${esc(marca().nome||'BASE TÉCNICA')}"></label>`:''}
+        ${A.wm==='logo'?`<div class="btn fileover">Outra imagem para a marca d'água (opcional)<input type="file" accept="image/*" id="apwm"></div>`:''}
+        ${A.wm!=='nenhum'?`<label class="f">Intensidade<input class="i" type="range" min="2" max="30" data-ap="wmOp" value="${n0(A.wmOp)||7}"></label>`:''}</div>
+      <h3 style="margin:12px 0 4px">O que aparece</h3>
+      <label class="cor-l"><input type="checkbox" data-apc="com" ${A.com!==false?'checked':''}> Dados da OS comercial (data e horário do evento, pax, responsável)</label>
+      <label class="cor-l"><input type="checkbox" data-apc="cod" ${A.cod!==false?'checked':''}> Código do equipamento ao lado do nome</label>
+      <label class="cor-l"><input type="checkbox" data-apc="assin" ${A.assin!==false?'checked':''}> Campos de assinatura no fim</label>
+      <label class="f" style="max-width:240px">Linhas em branco para anotações<input class="i" type="number" min="0" max="12" data-ap="anot" value="${n0(A.anot)}"></label>
+      <div class="row" style="margin-top:12px"><button class="btn pri" id="apsv">Salvar aparência</button><button class="btn" id="appad">Voltar ao padrão</button><button class="btn" id="apdes">Descartar alterações</button></div></div>
+     <div class="card"><h2>Prévia com esta OS</h2><div class="osep os-paper" id="apprev">${oseHTML(e,A)}</div></div></div>`)}
   if(aba==='folha')view(`<div class="osep os-paper">${oseHTML(e)}</div>`);
   if(aba==='editar'){
     const sts=[...new Set(['',o.statusGeral||'',...Object.keys(OS_STATUS)])];
@@ -3953,7 +4010,14 @@ V.ose=id=>{
     view(`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>Itens da proposta comercial</h2><p class="small muted" style="margin:4px 0 0">Texto da aba O.S Comercial do Drive, para consulta.${ed?' Clique numa linha para levá-la para a OSE.':''}</p></div>${ed?`<label class="f" style="flex-direction:row;align-items:center;gap:6px">Levar para<select class="i" id="opsec" style="width:auto">${ordem.map(s=>`<option ${s===OSEV.sec?'selected':''}>${esc(s)}</option>`).join('')}</select></label>`:''}</div>
       <div class="list" style="margin-top:10px">${com.map((l,i)=>/^\d/.test(l)&&ed?`<button class="btn" style="justify-content:flex-start;white-space:normal;text-align:left" data-pl="${i}">${esc(l)}</button>`:`<div style="font-weight:${/^\d/.test(l)?500:700};margin-top:${/^\d/.test(l)?0:8}px">${esc(l)}</div>`).join('')}</div></div>`)}
   const salvar=async(fn,re)=>{const x=clone(get('eventos',id));x.ose=x.ose||{};x.itens=x.itens||[];fn(x);x.oseEditada=true;x.oseEditadaEm=Date.now();x.oseEditadaPor=ME.nome||'';await put('eventos',x,{silent:!re})};
-  $$('[data-oa]').forEach(b=>b.onclick=()=>{OSEV.aba=b.dataset.oa;render()});
+  $$('[data-oa]').forEach(b=>b.onclick=()=>{OSEV.aba=b.dataset.oa;if(OSEV.aba!=='aparencia')OSEV.ap=null;render()});
+  if($('#opcom'))$('#opcom').onclick=async ev=>{ev.target.disabled=true;await puxarComercial(id,false);ev.target.disabled=false};
+  if(aba==='aparencia'){const A=OSEV.ap,prev=()=>{const pv=$('#apprev');if(pv)pv.innerHTML=oseHTML(get('eventos',id),A)};
+    $$('[data-ap]').forEach(i=>{i.oninput=()=>{A[i.dataset.ap]=i.type==='range'||i.type==='number'?n0(i.value):i.value;if(i.tagName==='SELECT')render();else prev()}});
+    $$('[data-apc]').forEach(i=>i.onchange=()=>{A[i.dataset.apc]=i.checked;prev()});
+    const up=(sel,k)=>{if($(sel))$(sel).onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{A[k]=await logoPNG(f,600);prev()}catch(x){toast('Não consegui ler a imagem')}}};up('#aplg','logoImg');up('#apwm','wmImg');
+    $('#apsv').onclick=async()=>{try{await put('config',Object.assign({},A,{id:'osePrint'}));toast('Aparência da OSE salva')}catch(x){toast('Não salvou: só o administrador altera a aparência.')}};
+    $('#appad').onclick=()=>{OSEV.ap=Object.assign({},OSEP_PAD);render();toast('Padrão carregado: clique em Salvar para aplicar')};$('#apdes').onclick=()=>{OSEV.ap=null;render()}}
   if($('#ovt'))$('#ovt').onclick=ev=>{ev.preventDefault();vtForm(vtDoEvento(get('eventos',id)))};
   $('#oprint').onclick=()=>baixarOSE(get('eventos',id));$('#ohtml').onclick=()=>baixarOSE(get('eventos',id));$('#oes').onclick=()=>abrirES(id);
   if($('#orep'))armar($('#orep'),'Clique de novo para substituir',async()=>{const r=await importarOS(e.driveFileId,{forcar:true});if(r)toast('OSE substituída pela versão do Drive')});
