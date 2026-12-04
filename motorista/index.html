@@ -102,7 +102,7 @@ details summary{cursor:pointer;min-height:30px}details[open] summary{margin-bott
 <script>
 (function(){'use strict';
 const URL_SB='https://stsqoukejyeodtydxycg.supabase.co',KEY_SB='sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m';
-const sb=window.supabase.createClient(URL_SB,KEY_SB,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'implicit'}});
+const sb=window.supabase&&window.supabase.createClient(URL_SB,KEY_SB,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'implicit'}});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=v=>{const n=Number(String(v==null?'':v).replace(/\./g,m=>m).replace(',','.'));return isFinite(n)?n:0};
@@ -111,6 +111,11 @@ const fmt=n=>Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:1});
 const hora=t=>t?new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'';
 const dia=t=>t?new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
 const guarda={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+/* app por link (motorista parceiro sem login): ?t=TOKEN; fica guardado para abrir pelo ícone instalado */
+const LINK=(()=>{try{const q=new URLSearchParams(location.search).get('t');if(q&&/^[A-Za-z0-9_-]{24,80}$/.test(q)){guarda.set('btl-link',q);return q}}catch(e){}const g=guarda.get('btl-link');return g&&/^[A-Za-z0-9_-]{24,80}$/.test(g)?g:''})();
+async function lk(acao,o){let r,j={};try{r=await fetch(URL_SB+'/functions/v1/motorista-link',{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY_SB},body:JSON.stringify(Object.assign({},o||{},{acao,t:LINK}))});j=await r.json().catch(()=>({}))}catch(e){throw new Error('Sem internet. Tente de novo.')}
+  if(!r.ok||j.error){const e=new Error(j.error==='link'?'Este link não vale mais. Peça um link novo à logística.':j.error==='placa'?'Placa inválida. Use o formato ABC1D23 ou ABC1234.':j.error==='nao_e_sua'?'Esta viagem não é sua.':'Não consegui registrar agora ('+(j.error||r.status)+'). Tente de novo.');e.link=j.error==='link';throw e}return j}
+async function invk(nome,body){if(LINK){try{return {data:await lk(body.acao,body)}}catch(e){return {error:e}}}return sb.functions.invoke(nome,{body})}
 const clone=o=>JSON.parse(JSON.stringify(o));
 const S={veiculos:new Map(),motoristas:new Map(),destinos:new Map(),viagens:new Map(),eventos:new Map(),config:new Map()};
 const EU={id:'',nome:'',papel:'',pessoaId:''};
@@ -121,11 +126,12 @@ function tela(qual,txt){['login','espera','app'].forEach(k=>$('#'+k).hidden=k!==
 function aviso(tipo,txt,fica){const a=$('#aviso');a.innerHTML='<div class="msg '+tipo+'" role="status">'+esc(txt)+'</div>';clearTimeout(aviso.t);if(!fica)aviso.t=setTimeout(()=>a.innerHTML='',6000);if(tipo!=='ok')a.scrollIntoView({block:'nearest'})}
 $('#login').onsubmit=async ev=>{ev.preventDefault();const m=$('#lm');m.hidden=true;const email=$('#le').value.trim(),senha=$('#ls').value;if(!email||!senha){m.textContent='Digite o e-mail e a senha.';m.hidden=false;return}
   $('#lb').disabled=true;const r=await sb.auth.signInWithPassword({email,password:senha}).catch(e=>({error:e}));$('#lb').disabled=false;if(r.error){m.textContent=erroPt(r.error);m.hidden=false;return}$('#ls').value='';entrar(r.data.session)};
-$('#bsair').onclick=async()=>{try{await sb.auth.signOut()}catch(e){}location.reload()};
+$('#bsair').onclick=async()=>{if(LINK){guarda.set('btl-link','');return location.replace(location.pathname)}try{await sb.auth.signOut()}catch(e){}location.reload()};
 
 async function lerCol(c){const m=new Map();for(let de=0;;de+=1000){const r=await sb.from('docs').select('id,data').eq('col',c).eq('deleted',false).order('id').range(de,de+999);if(r.error)throw r.error;(r.data||[]).forEach(x=>m.set(x.id,Object.assign({},x.data||{},{id:x.id})));if(!r.data||r.data.length<1000)break}return m}
-async function gravar(c,o){const d=Object.assign({},o,{upd:Date.now()});const r=await sb.from('docs').upsert({col:c,id:d.id,data:d,deleted:false},{onConflict:'col,id'});if(r.error)throw r.error;if(S[c])S[c].set(d.id,d);return d}
-async function carregar(){const cs=['veiculos','motoristas','destinos','viagens','eventos','config','armazens'];S.emergencias=new Map();const r=await Promise.all(cs.map(lerCol));cs.forEach((c,i)=>S[c]=r[i]);
+async function gravar(c,o){const d=Object.assign({},o,{upd:Date.now()});if(LINK){const j=await lk('gravar',{col:c,doc:d}),x=j.doc||d;if(S[c])S[c].set(x.id,x);return x}const r=await sb.from('docs').upsert({col:c,id:d.id,data:d,deleted:false},{onConflict:'col,id'});if(r.error)throw r.error;if(S[c])S[c].set(d.id,d);return d}
+async function carregar(){if(LINK){const j=await lk('carregar');S.emergencias=new Map();const mp=l=>new Map((l||[]).map(x=>[x.id,x]));['veiculos','destinos','viagens','eventos','armazens'].forEach(c=>S[c]=mp(j[c]));S.motoristas=mp([j.mot]);S.config=new Map([['geral',Object.assign({},j.config||{},{id:'geral'})]]);const v=n0((j.config||{}).checkpointMin);if(v>0)ckMin=v;return j.mot}
+  const cs=['veiculos','motoristas','destinos','viagens','eventos','config','armazens'];S.emergencias=new Map();const r=await Promise.all(cs.map(lerCol));cs.forEach((c,i)=>S[c]=r[i]);
   S.config.forEach(d=>{const v=n0(d.checkpointMin!=null?d.checkpointMin:(d.valor!=null&&d.id==='checkpointMin'?d.valor:0));if(v>0)ckMin=v})}
 function ondeEstou(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);const t=setTimeout(()=>res(null),12000);navigator.geolocation.getCurrentPosition(p=>{clearTimeout(t);res({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),prec:Math.round(p.coords.accuracy)})},()=>{clearTimeout(t);res(null)},{enableHighAccuracy:true,timeout:11000,maximumAge:0})}catch(e){res(null)}})}
 const kmEntre=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dg=r(b.lng-a.lng),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
@@ -134,7 +140,7 @@ function linkRota(v){const d=S.destinos.get(v.destinoId),alvo=(d&&d.endereco&&!/
   const w=(v.paradas||[]).filter(p=>!p.ts).map(p=>p.local).slice(0,8);return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(alvo)+(w.length?'&waypoints='+encodeURIComponent(w.join('|')):'')}
 function linkWaze(v){const d=S.destinos.get(v.destinoId),prox=(v.paradas||[]).find(p=>!p.ts),alvo=prox?prox.local:((d&&d.endereco&&!/^https?:/i.test(d.endereco)?d.endereco:'')||v.destino);if(!prox&&d&&Number(d.lat)&&Number(d.lng))return 'https://waze.com/ul?ll='+d.lat+'%2C'+d.lng+'&navigate=yes';return 'https://waze.com/ul?q='+encodeURIComponent(alvo||'')+'&navigate=yes'}
 function encolher(file,max){return new Promise(res=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);try{res(c.toDataURL('image/jpeg',.72))}catch(e){res('')}};im.onerror=()=>{URL.revokeObjectURL(u);res('')};im.src=u})}
-async function salvarFoto(id,img){const r=await sb.from('docs').upsert({col:'viagemfotos',id,data:{id,img,ts:Date.now()},deleted:false},{onConflict:'col,id'});if(r.error)throw r.error}
+async function salvarFoto(id,img){if(LINK)return lk('foto',{id,img});const r=await sb.from('docs').upsert({col:'viagemfotos',id,data:{id,img,ts:Date.now()},deleted:false},{onConflict:'col,id'});if(r.error)throw r.error}
 let actx=null;function toque(emerg){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t0=actx.currentTime+.02,ring=(t,d,f1,f2)=>[f1,f2].forEach(f=>{const o=actx.createOscillator(),g=actx.createGain();o.type=emerg?'square':'sine';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.25,t+.03);g.gain.setValueAtTime(.25,t+d-.04);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+d+.02)});if(emerg)[0,.35,.7,1.05].forEach((d,i)=>ring(t0+d,.3,i%2?740:988,i%2?745:993));else{ring(t0,.45,440,480);ring(t0+.6,.45,440,480)}}catch(e){}}
 /* checkpoint vencido: toca como chamada de telefone, sem parar, até registrar */
 let ringT=null;function alarme(){try{if(navigator.vibrate)navigator.vibrate([450,150,450])}catch(e){}toque()}
@@ -198,22 +204,32 @@ function historico(){const l=[...S.viagens.values()].filter(v=>v.motoristaId===m
 function telaPartida(){const vs=[...S.veiculos.values()].filter(x=>!x.arquivado).sort((a,b)=>String(a.placa).localeCompare(String(b.placa)));const ds=[...S.destinos.values()].sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
   const hoje=Date.now(),evs=[...S.eventos.values()].filter(e=>!e.arquivado&&e.nome).sort((a,b)=>String(b.inicio||b.data||'').localeCompare(String(a.inicio||a.data||''))).slice(0,60);const m=S.motoristas.get(motId)||{};
   $('#app').innerHTML='<div class="card"><b>Nova partida</b><p class="small mut" style="margin:2px 0 0">Motorista: '+esc(m.nome||'')+(EU.pessoaId===motId?'':' · <button class="btn sm" id="tmot" type="button">trocar</button>')+'</p>'
-   +(vs.length?'<label class="f" for="pv">Veículo</label><select class="i" id="pv">'+vs.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.placa)+(x.apelido?' · '+esc(x.apelido):'')+'</option>').join('')+'</select>':'<p class="msg warn">Nenhum veículo cadastrado no BTLOG.</p>')
+   +(vs.length||LINK?'<label class="f" for="pv">Caminhão / veículo</label><select class="i" id="pv">'+vs.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.placa)+(x.apelido?' · '+esc(x.apelido):'')+'</option>').join('')+(LINK?'<option value="__novo"'+(vs.length?'':' selected')+'>+ Outro caminhão (digitar a placa)</option>':'')+'</select>'
+     +(LINK?'<div id="pnv" hidden><label class="f" for="pnp">Placa do caminhão</label><input class="i mono" id="pnp" placeholder="ABC1D23" autocapitalize="characters" maxlength="8"><label class="f" for="pnm">Modelo / tipo (opcional)</label><input class="i" id="pnm" placeholder="Ex.: VW Delivery baú"></div>':''):'<p class="msg warn">Nenhum veículo cadastrado no BTLOG.</p>')
    +'<label class="f" for="pd">Destino</label><select class="i" id="pd"><option value="">— outro (digitar abaixo) —</option>'+ds.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.nome)+'</option>').join('')+'</select><input class="i" id="pdt" placeholder="Nome ou endereço do destino" style="margin-top:8px">'
    +'<label class="f" for="pp">Paradas no caminho (uma por linha, opcional)</label><textarea class="i" id="pp" rows="2"></textarea>'
    +'<label class="f" for="pe">Evento (opcional)</label><select class="i" id="pe"><option value="">— sem evento —</option>'+evs.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.nome)+'</option>').join('')+'</select>'
    +'<label class="f" for="po">Odômetro na saída (km)</label><input class="i mono" id="po" type="number" inputmode="numeric" min="0"><div class="small mut" id="pou"></div>'+fotoCampo('pf')
-   +'<button class="btn pri big" id="pgo" style="margin-top:14px"'+(vs.length?'':' disabled')+'>Registrar partida</button></div>'+historico();
+   +'<button class="btn pri big" id="pgo" style="margin-top:14px"'+(vs.length||LINK?'':' disabled')+'>Registrar partida</button></div>'+historico();
   if($('#tmot'))$('#tmot').onclick=()=>{motId='';avisosBarra();guarda.set('btl-mot','');desenha()};ligaFoto('pf');
-  const ult=()=>{const o=ultOdo($('#pv').value);$('#pou').textContent=o?'Último odômetro registrado deste veículo: '+fmt(o)+' km':''};if($('#pv')){$('#pv').onchange=ult;ult()}
+  /* ao escolher o caminhão, o odômetro já vem com o último registrado; o motorista confere no painel e corrige se precisar */
+  const ult=()=>{const vid=$('#pv').value,novo=vid==='__novo',po=$('#po');if($('#pnv'))$('#pnv').hidden=!novo;const o=novo?0:ultOdo(vid);
+    if(!po.value||po.dataset.auto){po.value=o?String(o):'';po.dataset.auto=o?'1':''}
+    $('#pou').textContent=novo?'Caminhão fora do cadastro: digite a placa e o odômetro do painel.':o?'Preenchido com o último odômetro registrado deste caminhão ('+fmt(o)+' km). Confira no painel e corrija se for diferente.':'Sem odômetro registrado para este caminhão: digite o do painel.'};
+  if($('#pv')){$('#pv').onchange=ult;ult()}if($('#po'))$('#po').oninput=e=>{e.target.dataset.auto=''};
+  if($('#pnp'))$('#pnp').oninput=e=>{const pl=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'');e.target.value=pl;const ja=[...S.veiculos.values()].find(x=>String(x.placa||'').toUpperCase().replace(/[^A-Z0-9]/g,'')===pl);if(ja&&pl.length===7){$('#pv').value=ja.id;ult();aviso('ok','Esse caminhão já está cadastrado: '+ja.placa+'.')}};
   $('#pd').onchange=()=>{$('#pdt').hidden=!!$('#pd').value};
-  $('#pgo').onclick=async()=>{const b=$('#pgo'),vid=$('#pv').value,ve=S.veiculos.get(vid),d=S.destinos.get($('#pd').value),dest=d?d.nome:$('#pdt').value.trim(),odo=n0($('#po').value),min=ultOdo(vid);
+  $('#pgo').onclick=async()=>{if($('#pv')&&$('#pv').value==='__novo'&&!(await novoVeic()))return;const b=$('#pgo'),vid=$('#pv').value,ve=S.veiculos.get(vid),d=S.destinos.get($('#pd').value),dest=d?d.nome:$('#pdt').value.trim(),odo=n0($('#po').value),min=ultOdo(vid);
     if(!ve)return aviso('warn','Escolha o veículo.');if(!dest)return aviso('warn','Informe o destino.');if(!odo)return aviso('warn','Digite o odômetro da saída.');if(min&&odo<min&&odoMenor(b,odo,min,'pf'))return;if(fotoVelha())return aviso('warn',fotoVelha());
     const al=[];if(min&&odo<min)al.push(alerta('odoMenor','saida','Odômetro da saída ('+fmt(odo)+' km) menor que o registrado ('+fmt(min)+' km).'));else if(min&&odo-min>2)al.push(alerta('kmSemRegistro','saida',fmt(odo-min)+' km rodados sem registro desde o último odômetro ('+fmt(min)+' km).'));
     if([...S.viagens.values()].some(x=>x.veiculoId===vid&&x.status==='Em rota'))return aviso('warn','Este veículo já está em rota com outro motorista.');
     b.disabled=true;b.textContent='Registrando…';const id=uid(),ev=S.eventos.get($('#pe').value),mo=S.motoristas.get(motId);
-    try{await salvarFoto(id+'-s',foto.img);await gravar('viagens',{id,status:'Em rota',motoristaId:motId,motoristaNome:mo.nome,veiculoId:vid,placa:ve.placa,eventoId:ev?ev.id:'',eventoNome:ev?ev.nome:'',origem:'Galpão',destino:dest,destinoId:d?d.id:'',paradas:$('#pp').value.split('\n').map(x=>x.trim()).filter(Boolean).map(l=>({local:l})),distEst:d?n0(d.km)||'':'',tempoEst:d?n0(d.min)||'':'',checkpoints:[],abastecimentos:[],trilha:[],alertas:al,saida:{ts:Date.now(),odo,fotoTs:foto.ts,geo:await ondeEstou()},via:'viatura'});avisoCam('saida',S.viagens.get(id));aviso('ok','Partida registrada. Boa viagem!');desenha()}
+    try{await salvarFoto(id+'-s',foto.img);await gravar('viagens',{id,status:'Em rota',motoristaId:motId,motoristaNome:mo.nome,veiculoId:vid,placa:ve.placa,eventoId:ev?ev.id:'',eventoNome:ev?ev.nome:'',origem:'Armazém',destino:dest,destinoId:d?d.id:'',paradas:$('#pp').value.split('\n').map(x=>x.trim()).filter(Boolean).map(l=>({local:l})),distEst:d?n0(d.km)||'':'',tempoEst:d?n0(d.min)||'':'',checkpoints:[],abastecimentos:[],trilha:[],alertas:al,saida:{ts:Date.now(),odo,fotoTs:foto.ts,geo:await ondeEstou()},via:'viatura'});avisoCam('saida',S.viagens.get(id));aviso('ok','Partida registrada. Boa viagem!');desenha()}
     catch(e){b.disabled=false;b.textContent='Registrar partida';aviso('bad',erroPt(e))}}}
+/* parceiro com caminhão próprio: a placa vira um cadastro (marcado como terceiro) na hora de registrar a partida */
+async function novoVeic(){const pl=($('#pnp').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(pl)){aviso('warn','Digite a placa do caminhão (ex.: ABC1D23).');return false}
+  const b=$('#pgo');b.disabled=true;try{const j=await lk('veiculo',{placa:pl,modelo:$('#pnm').value.trim()});const d=j.doc;S.veiculos.set(d.id,d);const sel=$('#pv');if(![...sel.options].some(o=>o.value===d.id)){const o=document.createElement('option');o.value=d.id;o.textContent=d.placa+(d.apelido?' · '+d.apelido:'');sel.insertBefore(o,sel.lastElementChild)}sel.value=d.id;$('#pnv').hidden=true;b.disabled=false;return true}
+  catch(e){b.disabled=false;aviso('bad',e.message);return false}}
 function proxCk(v){const ult=Math.max(n0(v.saida.ts),...(v.checkpoints||[]).map(c=>n0(c.ts)),...(v.paradas||[]).map(p=>n0(p.ts)));return ult+ckMin*60000}
 /* checkpoint automático: quando o aviso vence o app já guarda o local (stand-by); se o motorista não registrar dentro da tolerância, o sistema registra sozinho, marcado como automático */
 let stb=null;const ckAutoMin=()=>n0((S.config.get('geral')||{}).checkpointAutoMin);
@@ -252,8 +268,8 @@ function telaRota(v){const par=(v.paradas||[]),prox=par.find(p=>!p.ts),km=kmGps(
 const b64u=t=>{const p='='.repeat((4-t.length%4)%4),r=atob((t+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
 const avisosTem=()=>('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);
 async function avisosAssina(pede){if(!avisosTem())return 'sem';if(Notification.permission==='default'){if(!pede)return 'default';const r=await Notification.requestPermission();if(r!=='granted')return r}if(Notification.permission!=='granted')return 'denied';
-  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub){const k=await sb.functions.invoke('push',{body:{acao:'chave'}});if(k.error||!k.data||!k.data.chave)throw new Error('chave');sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(k.data.chave)})}
-  const r=await sb.functions.invoke('push',{body:{acao:'assinar',sub:sub.toJSON(),app:'motorista',pessoaId:motId}});if(r.error||!(r.data&&r.data.ok))throw new Error('assinar');return 'ok'}
+  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub){const k=await invk('push',{acao:'chave'});if(k.error||!k.data||!k.data.chave)throw new Error('chave');sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(k.data.chave)})}
+  const r=await invk('push',{acao:'assinar',sub:sub.toJSON(),app:'motorista',pessoaId:motId});if(r.error||!(r.data&&r.data.ok))throw new Error('assinar');return 'ok'}
 function avisosBarra(){const b=$('#avb');if(!b)return;const iphone=/iPhone|iPad|iPod/.test(navigator.userAgent),instalado=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   if(!motId){b.hidden=true;return}
   if(!avisosTem()){b.hidden=!iphone||instalado;b.innerHTML='<div class="msg warn">Para receber o aviso de checkpoint com o celular bloqueado no iPhone, instale o app: no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início". Abra o app pelo ícone novo.</div>';return}
@@ -261,11 +277,11 @@ function avisosBarra(){const b=$('#avb');if(!b)return;const iphone=/iPhone|iPad|
   b.hidden=false;if(Notification.permission==='denied'){b.innerHTML='<div class="msg warn">As notificações do BTLOG Viatura estão bloqueadas neste celular. Sem elas o aviso de checkpoint não chega com a tela bloqueada. Libere nas configurações do celular.</div>';return}
   b.innerHTML='<button class="btn pri" id="avbb" type="button" style="width:100%;margin-bottom:10px">Ativar avisos neste celular (checkpoint com a tela bloqueada)</button>';
   $('#avbb').onclick=async e=>{const t=e.currentTarget;t.disabled=true;try{const r=await avisosAssina(true);aviso(r==='ok'?'ok':'warn',r==='ok'?'Avisos ativados neste celular.':'Aviso não ativado. Sem ele o checkpoint só toca com o app aberto.')}catch(er){aviso('bad','Não consegui ativar os avisos agora. Confira a internet e tente de novo.')}avisosBarra()}}
-function avisaPush(){try{sb.functions.invoke('push',{body:{acao:'agora'}}).catch(()=>{})}catch(e){}}
+function avisaPush(){if(LINK)return;try{sb.functions.invoke('push',{body:{acao:'agora'}}).catch(()=>{})}catch(e){}}
 
 /* ---------- checkpoint de teste (ligado pelo administrador) ---------- */
 let cfgT=null,cktT=null;
-async function pollCfg(){try{const r=await sb.from('docs').select('id,data').eq('col','config').eq('id','geral').eq('deleted',false).maybeSingle();if(r.error||!r.data)return;const d=Object.assign({},r.data.data||{},{id:'geral'});S.config.set('geral',d);const m=n0(d.checkpointMin);if(m>0&&m!==ckMin){ckMin=m;relogio()}ckTeste()}catch(e){}}
+async function pollCfg(){if(LINK){try{const j=await lk('config');const d=Object.assign({},j.config||{},{id:'geral'});S.config.set('geral',d);const m=n0(d.checkpointMin);if(m>0&&m!==ckMin){ckMin=m;relogio()}ckTeste()}catch(e){}return}try{const r=await sb.from('docs').select('id,data').eq('col','config').eq('id','geral').eq('deleted',false).maybeSingle();if(r.error||!r.data)return;const d=Object.assign({},r.data.data||{},{id:'geral'});S.config.set('geral',d);const m=n0(d.checkpointMin);if(m>0&&m!==ckMin){ckMin=m;relogio()}ckTeste()}catch(e){}}
 function ckTestePara(){clearInterval(cktT);cktT=null;const b=$('#ckt');if(b)b.remove()}
 function ckTeste(){const t=(S.config.get('geral')||{}).ckTeste||{};if(!motId||!t.on||!t.id||Date.now()-n0(t.ts)>30*60000||guarda.get('btl-ckt')===t.id)return ckTestePara();if($('#ckt'))return;
   const d=document.createElement('div');d.id='ckt';d.setAttribute('role','alertdialog');d.innerHTML='<b>Checkpoint de teste</b><span>A logística está testando o aviso. Toque para confirmar que recebeu.</span><button type="button" class="btn pri big" id="cktok">Confirmar que recebi</button>';document.body.appendChild(d);alarme();cktT=setInterval(alarme,3000);
@@ -273,7 +289,7 @@ function ckTeste(){const t=(S.config.get('geral')||{}).ckTeste||{};if(!motId||!t
     try{await gravar('emergencias',{id:uid(),tipo:'ckteste',st:'teste',testeId:t.id,ts,por:EU.id,porNome:EU.nome,motoristaId:motId,motoristaNome:mo.nome||EU.nome,veiculoId:v?v.veiculoId:'',placa:v?v.placa:'',geo});guarda.set('btl-ckt',t.id);ckTestePara();aviso('ok','Checkpoint de teste confirmado.')}catch(er){b.disabled=false;b.textContent='Confirmar que recebi';aviso('bad',erroPt(er))}}}
 
 /* ---------- avisos de caminhão para coordenadores e logística ---------- */
-const AVISO_TXT={saida:'Caminhão {placa} saiu para {destino}{previsao}. Motorista: {motorista}.',chegada:'Caminhão {placa} chegou em {destino} com material. Atenção: providenciar local para descarregar e a logística.',volta:'Caminhão {placa} saiu de {destino} e está voltando para a empresa.',retorno:'Caminhão {placa} chegou de volta ao galpão.'};
+const AVISO_TXT={saida:'Caminhão {placa} saiu para {destino}{previsao}. Motorista: {motorista}.',chegada:'Caminhão {placa} chegou em {destino} com material. Atenção: providenciar local para descarregar e a logística.',volta:'Caminhão {placa} saiu de {destino} e está voltando para a empresa.',retorno:'Caminhão {placa} chegou de volta ao armazém.'};
 async function avisoCam(tipo,v){try{if(!v||(tipo==='chegada'&&!v.chegadaTs)||(tipo==='volta'&&!v.voltaTs)||(tipo==='retorno'&&!v.retorno))return;const g=S.config.get('geral')||{},ev=S.eventos.get(v.eventoId)||{},de=[...S.destinos.values()].find(d=>d.nome===v.destino)||{},posto=[...(S.armazens||new Map()).values()].find(a=>a.nome===v.destino)||{},prev=tipo==='saida'&&n0(v.tempoEst)&&v.saida?', previsão de chegada às '+hora(n0(v.saida.ts)+n0(v.tempoEst)*60000):'';
     const txt=String((g.avisoTxt||{})[tipo]||AVISO_TXT[tipo]).replace(/\{placa\}/g,v.placa||'').replace(/\{destino\}/g,v.destino||'').replace(/\{motorista\}/g,v.motoristaNome||'').replace(/\{previsao\}/g,prev).replace(/\{evento\}/g,v.eventoNome||'');
     await gravar('avisos',{id:uid(),ts:Date.now(),tipo,viagemId:v.id,placa:v.placa||'',motorista:v.motoristaNome||'',destino:v.destino||'',eventoId:v.eventoId||'',eventoNome:v.eventoNome||'',postoId:posto.id||'',para:[...new Set([...(ev.coordUsers||[]),...(de.coordUsers||[])])],papeis:tipo==='saida'?[]:['admin','logistica'],txt,por:EU.id,porNome:EU.nome,cientes:[]});avisaPush()}catch(e){}}
@@ -282,7 +298,7 @@ async function avisoCam(tipo,v){try{if(!v||(tipo==='chegada'&&!v.chegadaTs)||(ti
 (function(){const b=$('#emg');let t=null;const solta=()=>{clearTimeout(t);t=null;b.classList.remove('seg')},aperta=e=>{e.preventDefault();if(t)return;b.classList.add('seg');t=setTimeout(()=>{solta();emergencia()},2000)};
   b.addEventListener('pointerdown',aperta);['pointerup','pointerleave','pointercancel'].forEach(k=>b.addEventListener(k,solta));b.addEventListener('contextmenu',e=>e.preventDefault());
   b.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat)aperta(e)});b.addEventListener('keyup',solta)})();
-function avisaEmail(id){try{sb.functions.invoke('emergencia',{body:{id}}).catch(()=>{})}catch(e){}avisaPush()}
+function avisaEmail(id){if(LINK){lk('emergEmail',{id}).catch(()=>{});return}try{sb.functions.invoke('emergencia',{body:{id}}).catch(()=>{})}catch(e){}avisaPush()}
 async function emergencia(){try{if(navigator.vibrate)navigator.vibrate([500,150,500])}catch(e){}const v=aberta(),id=uid(),cfg=S.config.get('geral')||{},tel=String(cfg.emergTel||'').replace(/\D/g,''),mo=S.motoristas.get(motId)||{},ts=Date.now();
   const d=document.createElement('div');d.id='emgt';d.setAttribute('role','alertdialog');d.innerHTML='<h1 style="margin:0 0 6px;font-size:26px">EMERGÊNCIA</h1><p id="emgs" style="margin:0 0 10px;font-size:17px">Enviando o aviso para a logística…</p>'
     +(tel?'<a class="btn pri" href="tel:+55'+esc(tel)+'">Ligar para a logística</a><a class="btn" id="emgw" target="_blank" rel="noopener" href="#">Mandar WhatsApp com o local</a>':'<p class="small">Nenhum telefone da logística cadastrado no BTLOG.</p>')
@@ -305,8 +321,11 @@ function pararTrilha(){if(trilhaW!=null){try{navigator.geolocation.clearWatch(tr
 async function descarrega(){const v=aberta();if(!v||!pend.length)return;const lote=pend;pend=[];try{const x=clone(S.viagens.get(v.id));x.trilha=(x.trilha||[]).concat(lote).slice(-600);await gravar('viagens',x)}catch(e){pend=lote.concat(pend)}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)descarrega();else if(EU.id){relogio()}});
 
-sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&EU.id)location.reload()});
-(async()=>{tela('espera','Abrindo…');let s=null;try{s=(await sb.auth.getSession()).data.session}catch(e){}if(s)entrar(s);else tela('login')})();
+if(sb)sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&EU.id)location.reload()});
+async function entrarLink(){tela('espera','Abrindo…');try{const mo=await carregar();EU.id='link:'+mo.id;EU.nome=mo.nome;EU.papel='link';EU.pessoaId=mo.id;motId=mo.id;
+    $('#quem').textContent=mo.nome+(mo.tipo?' · '+mo.tipo:'');tela('app');$('#bsair').hidden=true;desenha();clearInterval(tick);tick=setInterval(relogio,5000);$('#emg').hidden=false;clearInterval(cfgT);cfgT=setInterval(pollCfg,20000);ckTeste();avisosBarra();avisosAssina(false).catch(()=>{})}
+  catch(e){tela('espera',e.message+(e.link?'':' Recarregue a página para tentar de novo.'));if(e.link)guarda.set('btl-link','')}}
+(async()=>{if(LINK)return entrarLink();if(!sb)return tela('espera','Sem internet para abrir o BTLOG Viatura. Recarregue a página.');tela('espera','Abrindo…');let s=null;try{s=(await sb.auth.getSession()).data.session}catch(e){}if(s)entrar(s);else tela('login')})();
 if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('../sw.js').catch(()=>{}));
 })();
 </script>
