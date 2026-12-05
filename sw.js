@@ -1,7 +1,7 @@
 // BTLOG — funcionamento offline.
 // Guarda o aplicativo e as bibliotecas no aparelho. Os DADOS ficam no banco local
 // e não são guardados aqui: sem internet o sistema abre, mas não carrega dados.
-const VERSAO = 'btlog-v53';
+const VERSAO = 'btlog-v54';
 const BASE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
