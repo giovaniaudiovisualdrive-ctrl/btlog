@@ -103,6 +103,15 @@ details summary{cursor:pointer;min-height:30px}details[open] summary{margin-bott
 (function(){'use strict';
 const URL_SB='https://stsqoukejyeodtydxycg.supabase.co',KEY_SB='sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m';
 const sb=window.supabase&&window.supabase.createClient(URL_SB,KEY_SB,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:'implicit'}});
+/* MODO TESTE (só administradores): tudo é lido e gravado em uma área separada ("tst:<coleção>"), que não entra nos números reais */
+const TST=(()=>{try{const u=new URLSearchParams(location.search);if(u.get('teste')==='1')localStorage.setItem('btl-teste','1');if(u.get('teste')==='0')localStorage.removeItem('btl-teste');if(u.has('teste')){u.delete('teste');const q=u.toString();history.replaceState(null,'',location.pathname+(q?'?'+q:'')+location.hash)}return localStorage.getItem('btl-teste')==='1'}catch(e){return false}})();
+function tstSair(){try{localStorage.removeItem('btl-teste')}catch(e){}location.replace(location.pathname+location.hash)}
+if(TST&&sb){const P='tst:',de=sb.from.bind(sb),troca=p=>Array.isArray(p)?p.map(troca):(p&&typeof p==='object'&&typeof p.col==='string'&&!p.col.startsWith(P)?Object.assign({},p,{col:P+p.col}):p),volta=r=>{const f=x=>x&&typeof x==='object'&&typeof x.col==='string'&&x.col.startsWith(P)?Object.assign({},x,{col:x.col.slice(P.length)}):x;if(!r||!r.data)return r;return Object.assign({},r,{data:Array.isArray(r.data)?r.data.map(f):f(r.data)})};
+  const env=q=>new Proxy(q,{get(t,k){const v=t[k];if(typeof v!=='function')return v;if(k==='then')return (a,b)=>t.then(r=>a?a(volta(r)):r,b);if(k==='catch'||k==='finally')return v.bind(t);
+    return (...x)=>{if((k==='eq'||k==='neq')&&x[0]==='col'&&typeof x[1]==='string')x[1]=P+x[1];else if(k==='in'&&x[0]==='col'&&Array.isArray(x[1]))x[1]=x[1].map(c=>P+c);else if(k==='insert'||k==='upsert'||k==='update')x[0]=troca(x[0]);const o=v.apply(t,x);return o&&typeof o==='object'&&typeof o.then==='function'?env(o):o}}});
+  sb.from=t=>t==='docs'?env(de(t)):de(t);
+  const faixa=()=>{if(document.getElementById('tstbar'))return;const d=document.createElement('div');d.id='tstbar';d.setAttribute('role','status');d.style.cssText='position:fixed;top:0;left:0;right:0;z-index:2147483000;background:#b45309;color:#fff;font:700 13px/1.2 system-ui,Arial,sans-serif;padding:6px 10px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;box-shadow:0 2px 8px rgba(0,0,0,.35)';d.innerHTML='<span>MODO TESTE · nada daqui entra no sistema real</span>';const b=document.createElement('button');b.type='button';b.textContent='Sair do modo teste';b.style.cssText='font:700 12px system-ui,Arial,sans-serif;padding:4px 10px;border-radius:999px;border:1px solid #fff;background:transparent;color:#fff;cursor:pointer';b.onclick=tstSair;d.appendChild(b);document.body.appendChild(d);document.body.style.paddingTop=(d.offsetHeight||30)+'px'};
+  if(document.body)faixa();else addEventListener('DOMContentLoaded',faixa)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=v=>{const n=Number(String(v==null?'':v).replace(/\./g,m=>m).replace(',','.'));return isFinite(n)?n:0};
@@ -162,6 +171,7 @@ const kmGps=v=>{const t=v.trilha||[];let s=0;for(let i=1;i<t.length;i++)s+=kmEnt
 
 async function entrar(s){if(!s)return tela('login');tela('espera','Carregando…');
   try{const r=await sb.from('usuarios').select('*').eq('user_id',s.user.id).maybeSingle();if(r.error)throw r.error;const u=r.data;
+    if(TST&&u&&u.papel!=='admin'){tstSair();return}
     if(!u||u.bloqueado||!u.papel){$('#quem').textContent=s.user.email||'';tela('espera','Sua conta ainda não tem um perfil liberado. Peça ao administrador para liberar o seu acesso no BTLOG.');return}
     EU.id=s.user.id;EU.nome=u.nome||s.user.email||'';EU.papel=u.papel;EU.pessoaId=u.pessoa_id||'';await carregar();
     motId=S.motoristas.has(EU.pessoaId)?EU.pessoaId:(S.motoristas.has(guarda.get('btl-mot'))?guarda.get('btl-mot'):'');
@@ -331,7 +341,7 @@ async function avisoCam(tipo,v,X){X=X||{};try{if(!v||(tipo==='chegada'&&!v.chega
 (function(){const b=$('#emg');let t=null;const solta=()=>{clearTimeout(t);t=null;b.classList.remove('seg')},aperta=e=>{e.preventDefault();if(t)return;b.classList.add('seg');t=setTimeout(()=>{solta();emergencia()},2000)};
   b.addEventListener('pointerdown',aperta);['pointerup','pointerleave','pointercancel'].forEach(k=>b.addEventListener(k,solta));b.addEventListener('contextmenu',e=>e.preventDefault());
   b.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat)aperta(e)});b.addEventListener('keyup',solta)})();
-function avisaEmail(id){if(LINK){lk('emergEmail',{id}).catch(()=>{});return}try{sb.functions.invoke('emergencia',{body:{id}}).catch(()=>{})}catch(e){}avisaPush()}
+function avisaEmail(id){if(LINK){lk('emergEmail',{id}).catch(()=>{});return}if(TST){avisaPush();return}try{sb.functions.invoke('emergencia',{body:{id}}).catch(()=>{})}catch(e){}avisaPush()}
 async function emergencia(){try{if(navigator.vibrate)navigator.vibrate([500,150,500])}catch(e){}const v=aberta(),id=uid(),cfg=S.config.get('geral')||{},tel=String(cfg.emergTel||'').replace(/\D/g,''),mo=S.motoristas.get(motId)||{},ts=Date.now();
   const d=document.createElement('div');d.id='emgt';d.setAttribute('role','alertdialog');d.innerHTML='<h1 style="margin:0 0 6px;font-size:26px">EMERGÊNCIA</h1><p id="emgs" style="margin:0 0 10px;font-size:17px">Enviando o aviso para a logística…</p>'
     +(tel?'<a class="btn pri" href="tel:+55'+esc(tel)+'">Ligar para a logística</a><a class="btn" id="emgw" target="_blank" rel="noopener" href="#">Mandar WhatsApp com o local</a>':'<p class="small">Nenhum telefone da logística cadastrado no BTLOG.</p>')
@@ -355,7 +365,7 @@ async function descarrega(){const v=aberta();if(!v||!pend.length)return;const lo
 document.addEventListener('visibilitychange',()=>{if(document.hidden)descarrega();else if(EU.id){relogio()}});
 
 if(sb)sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&EU.id)location.reload()});
-async function entrarLink(){tela('espera','Abrindo…');try{const mo=await carregar();EU.id='link:'+mo.id;EU.nome=mo.nome;EU.papel='link';EU.pessoaId=mo.id;motId=mo.id;
+async function entrarLink(){if(TST){try{localStorage.removeItem('btl-teste')}catch(e){}location.reload();return}tela('espera','Abrindo…');try{const mo=await carregar();EU.id='link:'+mo.id;EU.nome=mo.nome;EU.papel='link';EU.pessoaId=mo.id;motId=mo.id;
     $('#quem').textContent=mo.nome+(mo.tipo?' · '+mo.tipo:'');tela('app');$('#bsair').hidden=true;desenha();clearInterval(tick);tick=setInterval(relogio,5000);$('#emg').hidden=false;clearInterval(cfgT);cfgT=setInterval(pollCfg,20000);ckTeste();avisosBarra();avisosAssina(false).catch(()=>{})}
   catch(e){tela('espera',e.message+(e.link?'':' Recarregue a página para tentar de novo.'));if(e.link)guarda.set('btl-link','')}}
 (async()=>{if(LINK)return entrarLink();if(!sb)return tela('espera','Sem internet para abrir o BTLOG Viatura. Recarregue a página.');tela('espera','Abrindo…');let s=null;try{s=(await sb.auth.getSession()).data.session}catch(e){}if(s)entrar(s);else tela('login')})();
